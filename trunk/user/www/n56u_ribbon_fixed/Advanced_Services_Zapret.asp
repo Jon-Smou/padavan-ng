@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-<title><#Web_Title#> - <#Services_Menu_5#></title>
+<title><#Web_Title#> - NFQWS2</title>
 <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="-1">
@@ -78,6 +78,7 @@ function textarea_zapret_enabled(v){
 	inputCtrl(document.form['zapretc.auto.list'], v);
 	inputCtrl(document.form['zapretc.exclude.list'], v);
 	inputCtrl(document.form['zapretc.post_script.sh'], v);
+	inputCtrl(document.form.zapret_mode, v);
 }
 
 function change_zapret_enabled(){
@@ -340,11 +341,11 @@ function zapret_strategy_change(o, v) {
                 <div class="row-fluid">
                     <div class="span12">
                         <div class="box well grad_colour_dark_blue">
-                            <h2 class="box_head round_top"><#menu5_6_5#> - <#Services_Menu_5#></h2>
+                            <h2 class="box_head round_top">NFQWS2 — <#Services_Menu_5#></h2>
                             <div class="round_bottom">
                                 <div class="row-fluid">
                                     <div id="tabMenu" class="submenuBlock"></div>
-                                    <div class="alert alert-info" style="margin: 10px;"><#Adm_Svc_Zapret_Info#></div>
+                                    <div class="alert alert-info" style="margin: 10px;">NFQWS2 встроен в прошивку. Режим «Авто» ведёт auto-hostlist, а профиль по умолчанию использует circular для переключения TCP/QUIC-стратегий при неудачах.</div>
 
                                     <table width="100%" cellpadding="4" cellspacing="0" class="table" id="tbl_zapret">
                                         <tr>
@@ -370,6 +371,17 @@ function zapret_strategy_change(o, v) {
                                                 <input type="hidden" name="zapret_iface" value="<% nvram_get_x("", "zapret_iface"); %>">
                                             </td>
                                         </tr>
+                                        <tr>
+                                            <th>Режим обработки:</th>
+                                            <td>
+                                                <select name="zapret_mode" class="input">
+                                                    <option value="auto" <% nvram_match_x("", "zapret_mode", "auto", "selected"); %>>Авто: auto-hostlist и исключения</option>
+                                                    <option value="list" <% nvram_match_x("", "zapret_mode", "list", "selected"); %>>Только пользовательский список доменов</option>
+                                                    <option value="all" <% nvram_match_x("", "zapret_mode", "all", "selected"); %>>Весь трафик, кроме исключений</option>
+                                                </select>
+                                            </td>
+                                        </tr>
+                                        <tr>
                                             <th><#ZapretAllowedClients#>:</th>
                                             <td>
                                                 <span id="zapret_clients_list"></span>
@@ -398,7 +410,7 @@ function zapret_strategy_change(o, v) {
                                             <th width="50%" style="border-bottom: 0 none;"><a href="javascript:spoiler_toggle('zapret.strategy')"><#ZapretStrategy#>: <i style="scale: 75%;" class="icon-chevron-down"></i></a></th>
                                             <td style="border-bottom: 0 none;">
                                                 <select name="zapret_strategy" class="input" onchange="zapret_strategy_change(this, 1);">
-                                                    <option value="" <% nvram_match_x("", "zapret_strategy", "","selected"); %>><#ZapretDefaultProfile#></option>
+                                                    <option value="" <% nvram_match_x("", "zapret_strategy", "","selected"); %>>Профиль NFQWS2-keenetic (по умолчанию)</option>
                                                     <option value="0" <% nvram_match_x("", "zapret_strategy", "0","selected"); %>><#ZapretStrategyProfile#> #0</option>
                                                     <option value="1" <% nvram_match_x("", "zapret_strategy", "1","selected"); %>><#ZapretStrategyProfile#> #1</option>
                                                     <option value="2" <% nvram_match_x("", "zapret_strategy", "2","selected"); %>><#ZapretStrategyProfile#> #2</option>
@@ -408,14 +420,14 @@ function zapret_strategy_change(o, v) {
                                                     <option value="6" <% nvram_match_x("", "zapret_strategy", "6","selected"); %>><#ZapretStrategyProfile#> #6</option>
                                                     <option value="7" <% nvram_match_x("", "zapret_strategy", "7","selected"); %>><#ZapretStrategyProfile#> #7</option>
                                                     <option value="8" <% nvram_match_x("", "zapret_strategy", "8","selected"); %>><#ZapretStrategyProfile#> #8</option>
-                                                    <option value="9" <% nvram_match_x("", "zapret_strategy", "9","selected"); %>><#ZapretStrategyProfile#> #9</option>
+                                                    <option value="9" <% nvram_match_x("", "zapret_strategy", "9","selected"); %>>Резервный профиль #9</option>
                                                 </select>
                                                 &nbsp;<input type="button" class="btn btn-info" style="outline:0" onclick="restoreZapret();" value="<#CTL_restore#>"/>
                                             </td>
                                             <tr>
                                                 <td id="zapret.strategy" colspan="2" style="padding-top: 0px; border-top: 0 none; display:none">
                                                     <div>
-                                                        <textarea rows="20" spellcheck="false" maxlength="4096" class="span12 strategy" id="zapretc.strategy" name="zapretc.strategy"><% nvram_dump("zapretc.strategy",""); %></textarea>
+                                                        <textarea rows="20" spellcheck="false" maxlength="16384" class="span12 strategy" id="zapretc.strategy" name="zapretc.strategy"><% nvram_dump("zapretc.strategy",""); %></textarea>
                                                         <textarea rows="20" spellcheck="false" maxlength="4096" class="span12 strategy" id="zapretc.strategy0" name="zapretc.strategy0"><% nvram_dump("zapretc.strategy0",""); %></textarea>
                                                         <textarea rows="20" spellcheck="false" maxlength="4096" class="span12 strategy" id="zapretc.strategy1" name="zapretc.strategy1"><% nvram_dump("zapretc.strategy1",""); %></textarea>
                                                         <textarea rows="20" spellcheck="false" maxlength="4096" class="span12 strategy" id="zapretc.strategy2" name="zapretc.strategy2"><% nvram_dump("zapretc.strategy2",""); %></textarea>
