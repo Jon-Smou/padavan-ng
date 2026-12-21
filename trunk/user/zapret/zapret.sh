@@ -108,7 +108,7 @@ is_running()
         ''|*[!0-9]*) return 1 ;;
     esac
     [ -r "/proc/$pid/cmdline" ] || return 1
-    tr '\\000' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q 'nfqws2\\|nfqws'
+    tr '\000' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q 'nfqws2\|nfqws'
 }
 
 status_service()
@@ -140,13 +140,14 @@ startup_args()
 
     if [ "$NFQWS_VER" = "2" ]; then
         echo "--fastpath-workaround=auto"
-        local i lua="$CONF_DIR_EXAMPLE/lua"
+        local lua="$CONF_DIR_EXAMPLE/lua"
 
         [ -x "${NFQWS_BIN_GIT}$NFQWS_VER" ] && [ -d "/tmp/zapret2/lua" ] \
             && lua="/tmp/zapret2/lua"
 
-        for i in $(find "$lua" -maxdepth 1 -name "*.lua" -o -name "*.lua.gz"); do
-            echo "--lua-init=@$i"
+        # Load the shared library before the modules that depend on it.
+        for i in zapret-lib.lua zapret-antidpi.lua zapret-auto.lua zapret-obfs.lua; do
+            [ -s "$lua/$i" ] && echo "--lua-init=@$lua/$i"
         done
     fi
 
