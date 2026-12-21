@@ -63,7 +63,7 @@
 --filter-l7=wireguard,stun,discord,mtproto,dht,unknown
 --payload=wireguard_initiation,wireguard_response,wireguard_cookie,stun,discord_ip_discovery,mtproto_initial,dht,unknown
 --lua-desync=circular:fails=2:time=300:udp_out=4:udp_in=1:nld=2
---out-range=<n2
+'--out-range=<n2'
 # Strategy 1
 --lua-desync=fake:blob=zero64:repeats=6:strategy=1
 # Strategy 2
