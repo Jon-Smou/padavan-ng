@@ -32,22 +32,44 @@ HOSTLIST_DOMAINS="https://github.com/1andrevich/Re-filter-lists/releases/latest/
 HOSTLIST_MARKER="<HOSTLIST>"
 HOSTLIST_NOAUTO_MARKER="<HOSTLIST_NOAUTO>"
 
-HOSTLIST_NOAUTO="
-  --hostlist=${CONF_DIR}/user.list
-  --hostlist=${CONF_DIR}/auto.list
-  --hostlist-exclude=${CONF_DIR}/exclude.list
-  --hostlist=/tmp/filter.list
+# NFQWS2-keenetic style hostlist modes. "auto" learns failing domains,
+# "list" uses only user.list, and "all" processes all hosts except exclusions.
+NFQWS_MODE="$(nvram get zapret_mode)"
+[ -n "$NFQWS_MODE" ] || NFQWS_MODE="auto"
+
+IPSET_ARGS="
   --ipset=${CONF_DIR}/ipset.list
   --ipset-exclude=${CONF_DIR}/ipset-exclude.list
 "
-HOSTLIST="
-  --hostlist=${CONF_DIR}/user.list
-  --hostlist-exclude=${CONF_DIR}/exclude.list
-  --hostlist-auto=${CONF_DIR}/auto.list
-  --hostlist=/tmp/filter.list
-  --ipset=${CONF_DIR}/ipset.list
-  --ipset-exclude=${CONF_DIR}/ipset-exclude.list
-"
+
+case "$NFQWS_MODE" in
+  list)
+    HOSTLIST="
+      --hostlist=${CONF_DIR}/user.list
+      --hostlist-exclude=${CONF_DIR}/exclude.list
+      $IPSET_ARGS
+    "
+    ;;
+  all)
+    HOSTLIST="
+      --hostlist-exclude=${CONF_DIR}/exclude.list
+      $IPSET_ARGS
+    "
+    ;;
+  *)
+    NFQWS_MODE="auto"
+    HOSTLIST="
+      --hostlist=${CONF_DIR}/user.list
+      --hostlist-exclude=${CONF_DIR}/exclude.list
+      --hostlist-auto=${CONF_DIR}/auto.list
+      --hostlist-auto-debug=${CONF_DIR}/auto.log
+      $IPSET_ARGS
+    "
+    ;;
+esac
+
+# Both TCP and QUIC profiles follow the selected domain-list mode.
+HOSTLIST_NOAUTO="$HOSTLIST"
 
 unset IPSET
 [ -x "/sbin/ipset" ] && IPSET=1
@@ -79,7 +101,14 @@ isp_is_present()
 
 is_running()
 {
-    [ -f "$PID_FILE" ]
+    [ -s "$PID_FILE" ] || return 1
+    local pid
+    pid="$(cat "$PID_FILE" 2>/dev/null)"
+    case "$pid" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    [ -r "/proc/$pid/cmdline" ] || return 1
+    tr '\\000' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q 'nfqws2\\|nfqws'
 }
 
 status_service()
@@ -110,6 +139,7 @@ startup_args()
     [ "$LOG_LEVEL" = "1" ] && echo "--debug=syslog"
 
     if [ "$NFQWS_VER" = "2" ]; then
+        echo "--fastpath-workaround=auto"
         local i lua="$CONF_DIR_EXAMPLE/lua"
 
         [ -x "${NFQWS_BIN_GIT}$NFQWS_VER" ] && [ -d "/tmp/zapret2/lua" ] \
