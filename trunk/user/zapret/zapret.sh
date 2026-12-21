@@ -390,17 +390,27 @@ filter_fw_rules()
 
 mangle_fw_rules()
 {
+    local port
+
     echo "
 -$1 PREROUTING -j zapret_mark
 -$1 OUTPUT -j zapret_out
--$1 INPUT -p tcp $(cb reply 10) -m multiport --sports 80,443 -j zapret_pre
--$1 INPUT -p udp $(cb reply 3) --sport 443 -j zapret_pre
--$1 FORWARD -p tcp $(cb reply 10) -m multiport --sports 80,443 -j zapret_pre
--$1 FORWARD -p udp $(cb reply 3) --sport 443 -j zapret_pre
 -$1 POSTROUTING -p tcp $(check_mark "!") $(cb original 20) -j zapret_post
 -$1 POSTROUTING -p udp $(check_mark "!") $(cb original 5) -j zapret_post
 -$1 POSTROUTING $(check_mark) -j CONNMARK --or-mark $DESYNC_MARK
 "
+
+    # Queue replies for every TCP/UDP destination port in the active profile.
+    # circular needs both directions to recognize failed and successful flows.
+    for port in $(get_port_list "$TCP_PORTS"); do
+        echo "-$1 INPUT -p tcp $(cb reply 10) -m multiport --sports $port -j zapret_pre"
+        echo "-$1 FORWARD -p tcp $(cb reply 10) -m multiport --sports $port -j zapret_pre"
+    done
+
+    for port in $(get_port_list "$UDP_PORTS"); do
+        echo "-$1 INPUT -p udp $(cb reply 3) -m multiport --sports $port -j zapret_pre"
+        echo "-$1 FORWARD -p udp $(cb reply 3) -m multiport --sports $port -j zapret_pre"
+    done
 }
 
 iptables_stop()
