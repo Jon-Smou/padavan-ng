@@ -35,8 +35,13 @@
 
 #define STR(x) #x
 
+#if defined(BOARD_KNSTART)
+#define DEF_WLAN_2G_CC		"RU"
+#define DEF_WLAN_5G_CC		"RU"
+#else
 #define DEF_WLAN_2G_CC		"GB"
 #define DEF_WLAN_5G_CC		"GB"
+#endif
 #define DEF_WLAN_2G_SSID	STR(CONFIG_VENDOR) "_" BOARD_NAME
 #define DEF_WLAN_5G_SSID	STR(CONFIG_VENDOR) "_" BOARD_NAME "_5G"
 #define DEF_WLAN_2G_GSSID	STR(CONFIG_VENDOR) "_" BOARD_NAME "_GUEST"
@@ -46,7 +51,11 @@
 
 #define DEF_ROOT_PASSWORD	"admin"
 #define DEF_SMB_WORKGROUP	"WORKGROUP"
+#if defined(BOARD_KNSTART)
+#define DEF_TIMEZONE		"UTC-3"
+#else
 #define DEF_TIMEZONE		"GMT0"
+#endif
 #define DEF_NTP_SERVER0		"pool.ntp.org"
 #define DEF_NTP_SERVER1		"time.nist.gov"
 #ifdef SUPPORT_OPENSSL_EC
