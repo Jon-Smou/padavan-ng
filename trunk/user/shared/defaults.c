@@ -255,6 +255,9 @@ struct nvram_pair router_defaults[] = {
 #endif
 
 	/* 2G Wireless parameters */
+#if defined(BOARD_KNSTART)
+	{ "wl_country_code", "RU" },
+#endif
 	{ "rt_country_code", DEF_WLAN_2G_CC },
 	{ "rt_ssid", DEF_WLAN_2G_SSID },
 	{ "rt_gmode", "5" },			/* g/n mixed */
