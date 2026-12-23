@@ -91,10 +91,12 @@ EOF
 
 start_service()
 {
-    if [ -f "$PID_FILE" ]; then
+    if pgrep -x "stubby" >/dev/null 2>&1; then
+        pgrep -x "stubby" > "$PID_FILE"
         echo "already running"
         return
     fi
+    rm -f "$PID_FILE"
 
     make_config
 
@@ -104,7 +106,8 @@ start_service()
     else
         $STUBBY_BIN -g
         sleep 1
-        if pgrep -x "$STUBBY_BIN" 2>&1 >/dev/null; then
+        if pgrep -x "stubby" >/dev/null 2>&1; then
+            pgrep -x "stubby" > "$PID_FILE"
             log "started, version $($STUBBY_BIN -V | awk '{print $2}'), listening on $LISTEN_ADDR:$LISTEN_PORT"
             [ "$STUBBY_RESOLVERS" ] && log "resolvers: $STUBBY_RESOLVERS"
         else
