@@ -55,6 +55,14 @@ function applyRule(){
 		document.form.current_page.value = "/Advanced_Services_DoT.asp";
 		document.form.next_page.value = "";
 
+		if (document.form.stubby_enable[0].checked) {
+			var otherDns = document.createElement("input");
+			otherDns.type = "hidden";
+			otherDns.name = "doh_enable";
+			otherDns.value = "0";
+			document.form.appendChild(otherDns);
+		}
+
 		document.form.submit();
 	}
 }
