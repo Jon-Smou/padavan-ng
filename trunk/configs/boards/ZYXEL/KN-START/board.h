@@ -1,11 +1,11 @@
 /* Zyxel KN-START */
 
 #define BOARD_PID               "KN-START"
-#define BOARD_NAME              "KN-START"
-#define BOARD_DESC              "ZyXEL Keenetic Start"
-#define BOARD_VENDOR_NAME       "ZyXEL Communications Corp."
-#define BOARD_VENDOR_URL        "https://zyxel.ru/"
-#define BOARD_MODEL_URL         "https://zyxel.ru/keenetic-start"
+#define BOARD_NAME              "JonSmou"
+#define BOARD_DESC              "JonSmou Keenetic Start"
+#define BOARD_VENDOR_NAME       "JonSmou"
+#define BOARD_VENDOR_URL        "https://github.com/Jon-Smou"
+#define BOARD_MODEL_URL         "https://github.com/Jon-Smou/padavan-ng"
 #define BOARD_BOOT_TIME		30
 #define BOARD_FLASH_TIME	90
 #define BOARD_GPIO_BTN_RESET	10
