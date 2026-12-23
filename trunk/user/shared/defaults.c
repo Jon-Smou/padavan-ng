@@ -607,7 +607,7 @@ struct nvram_pair router_defaults[] = {
 	{ "sshd_enable_gp", "0" },
 	{ "wins_enable", "0" },
 #if defined (APP_DOH)
-	{ "doh_enable", "1" },
+	{ "doh_enable", "0" },
 	{ "doh_server0", "https://common.dot.dns.yandex.net/dns-query" },
 	{ "doh_server1", "" },
 	{ "doh_server2", "" },
