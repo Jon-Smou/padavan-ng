@@ -158,7 +158,7 @@ setup_route4() {
         if [ -n "$rule" ]; then
             echo "$rule" | grep -q "fwmark 0x1000000/0x1000000.*lookup $TABLE" || return 1
         else
-            ip rule add pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" || return 1
+            ip rule add priority "$PRIO" fwmark "$MARK/$MARK" table "$TABLE" || return 1
         fi
         if [ -z "$routes" ]; then
             ip route add local 0.0.0.0/0 dev lo table "$TABLE" || return 1
@@ -167,9 +167,9 @@ setup_route4() {
         fi
     else
         [ -z "$rule" ] && [ -z "$routes" ] || return 1
-        ip rule add pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" || return 1
+        ip rule add priority "$PRIO" fwmark "$MARK/$MARK" table "$TABLE" || return 1
         if ! ip route add local 0.0.0.0/0 dev lo table "$TABLE"; then
-            ip rule del pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" 2>/dev/null || true
+            ip rule del priority "$PRIO" fwmark "$MARK/$MARK" table "$TABLE" 2>/dev/null || true
             return 1
         fi
         : > "$ROUTE4_STATE"
@@ -184,7 +184,7 @@ setup_route6() {
         if [ -n "$rule" ]; then
             echo "$rule" | grep -q "fwmark 0x1000000/0x1000000.*lookup $TABLE" || return 1
         else
-            ip -6 rule add pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" || return 1
+            ip -6 rule add priority "$PRIO" fwmark "$MARK/$MARK" table "$TABLE" || return 1
         fi
         if [ -z "$routes" ]; then
             ip -6 route add local ::/0 dev lo table "$TABLE" || return 1
@@ -193,9 +193,9 @@ setup_route6() {
         fi
     else
         [ -z "$rule" ] && [ -z "$routes" ] || return 1
-        ip -6 rule add pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" || return 1
+        ip -6 rule add priority "$PRIO" fwmark "$MARK/$MARK" table "$TABLE" || return 1
         if ! ip -6 route add local ::/0 dev lo table "$TABLE"; then
-            ip -6 rule del pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" 2>/dev/null || true
+            ip -6 rule del priority "$PRIO" fwmark "$MARK/$MARK" table "$TABLE" 2>/dev/null || true
             return 1
         fi
         : > "$ROUTE6_STATE"
@@ -302,12 +302,12 @@ remove_listener_guard() {
 
 remove_routes() {
     if [ -f "$ROUTE4_STATE" ]; then
-        ip rule del pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" 2>/dev/null || true
+        ip rule del priority "$PRIO" fwmark "$MARK/$MARK" table "$TABLE" 2>/dev/null || true
         ip route del local 0.0.0.0/0 dev lo table "$TABLE" 2>/dev/null || true
         rm -f "$ROUTE4_STATE"
     fi
     if [ -f "$ROUTE6_STATE" ]; then
-        ip -6 rule del pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" 2>/dev/null || true
+        ip -6 rule del priority "$PRIO" fwmark "$MARK/$MARK" table "$TABLE" 2>/dev/null || true
         ip -6 route del local ::/0 dev lo table "$TABLE" 2>/dev/null || true
         rm -f "$ROUTE6_STATE"
     fi
