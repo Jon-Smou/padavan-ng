@@ -83,6 +83,12 @@ stop_proxy() {
             kill -KILL "$p" 2>/dev/null || true
         fi
     fi
+    # Recover from a stale or missing PID file without leaving a wildcard
+    # transparent listener running after its firewall guard is removed.
+    if killall -TERM tg-ws-proxy-rs 2>/dev/null; then
+        sleep 1
+        killall -KILL tg-ws-proxy-rs 2>/dev/null || true
+    fi
     rm -f "$PID"
 }
 
