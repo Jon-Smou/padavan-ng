@@ -2277,6 +2277,10 @@ start_firewall_ex(void)
 	ip6t_filter_rules(man_if, wan_if, lan_if, logaccept, logdrop, i_tcp_mss);
 #endif
 
+	/* Disable HW-NAT before Zapret or Rust TPROXY rules are installed. */
+	if (nvram_match("tg_rust_enable", "1") && check_if_file_exist("/usr/sbin/tg-ws-proxy-rs.sh"))
+		reload_nat_modules();
+
 	restore_app_rules();
 
 	if (check_if_file_exist(int_iptables_script))
@@ -2286,8 +2290,12 @@ start_firewall_ex(void)
 		doSystem("%s update", opt_iptables_script);
 
 	/* Rust Telegram TPROXY must be applied after app firewall scripts and before mangle unload. */
-	if (check_if_file_exist("/usr/sbin/tg-ws-proxy-rs.sh"))
+	if (check_if_file_exist("/usr/sbin/tg-ws-proxy-rs.sh")) {
 		doSystem("/usr/sbin/tg-ws-proxy-rs.sh apply");
+		/* Restore the user's HW-NAT mode only after TPROXY has been removed. */
+		if (!nvram_match("tg_rust_enable", "1"))
+			reload_nat_modules();
+	}
 
 	/* enable IPv4 forward */
 	set_ipv4_forward(1);
