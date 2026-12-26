@@ -312,24 +312,35 @@ apply_all() {
         return 0
     fi
 
+    # Put static fail-closed drops in FORWARD before touching IPSet or TPROXY.
+    # This prevents a direct-WAN gap during first enable and firewall rebuilds.
+    if ! install_static_drop4; then
+        log "FATAL: cannot install IPv4 Telegram fail-closed rules"
+        stop_proxy
+        return 0
+    fi
+    if ! install_static_drop6; then
+        log "FATAL: cannot install IPv6 Telegram fail-closed rules"
+        stop_proxy
+        return 0
+    fi
+
     if ! install_listener_guard4 || ! install_listener_guard6; then
         log "listener firewall guard unavailable; refusing to start a listening proxy"
         stop_proxy
-        install_static_drop4 || true
-        install_static_drop6 || true
         return 0
     fi
 
     if ! create_sets; then
-        log "IPSet setup failed; installing static Telegram TCP drop rules"
+        log "IPSet setup failed; static Telegram TCP drops remain active"
         stop_proxy
-        install_static_drop4 || true
-        install_static_drop6 || true
         return 0
     fi
 
-    install_drop4 || install_static_drop4 || true
-    install_drop6 || install_static_drop6 || true
+    # Dynamic IPSet drops are an extra guard; the static chains above remain
+    # installed even if these optional rules cannot be added.
+    install_drop4 || log "IPv4 IPSet drop rule unavailable; static drop remains active"
+    install_drop6 || log "IPv6 IPSet drop rule unavailable; static drop remains active"
 
     if ! start_proxy; then
         return 0
