@@ -8,3 +8,4 @@ clean:
 romfs:
 	$(ROMFSINST) -p +x tg-ws-proxy-rs /usr/sbin/tg-ws-proxy-rs
 	$(ROMFSINST) -p +x tg-ws-proxy-rs.sh /usr/sbin/tg-ws-proxy-rs.sh
+	$(ROMFSINST) buildinfo /etc/tg-ws-proxy-rs.buildinfo
