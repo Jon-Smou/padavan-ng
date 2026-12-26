@@ -1,0 +1,364 @@
+#!/bin/sh
+# Padavan TPROXY adapter for tg-ws-proxy-rs. The service is opt-in:
+# nvram tg_rust_enable=1 enables it; an unset key leaves Telegram untouched.
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+BIN=/usr/sbin/tg-ws-proxy-rs
+PID=/var/run/tg-ws-proxy-rs.pid
+PORT=15000
+LAN_IF=br0
+MARK=0x01000000
+TABLE=10443
+PRIO=10443
+SET4=tg_rust_v4
+SET6=tg_rust_v6
+
+V4_NETS="91.108.56.0/22 91.108.4.0/22 91.108.8.0/22 91.108.16.0/22 91.108.12.0/22 149.154.160.0/20 91.105.192.0/23 91.108.20.0/22 185.76.151.0/24"
+V6_NETS="2001:0b28:f23d::/48 2001:0b28:f23f::/48 2001:067c:04e8::/48 2001:0b28:f23c::/48 2a0a:f280::/32"
+V4_EXACT="149.154.175.50 149.154.175.51 149.154.175.53 149.154.175.54 149.154.175.52 149.154.167.41 149.154.167.50 149.154.167.51 149.154.167.220 95.161.76.100 149.154.167.151 149.154.167.222 149.154.167.223 149.154.162.123 149.154.175.100 149.154.175.101 149.154.175.102 149.154.167.91 149.154.167.92 149.154.164.250 149.154.166.120 149.154.166.121 149.154.167.118 149.154.165.111 149.154.165.136 91.108.56.100 91.108.56.101 91.108.56.116 91.108.56.126 149.154.171.5 91.108.56.102 91.108.56.128 91.108.56.147 91.108.56.151 91.105.192.100"
+V6_EXACT="2001:0b28:f23d:f001::a 2001:067c:04e8:f002::a 2001:0b28:f23d:f003::a 2001:067c:04e8:f004::a 2001:0b28:f23f:f005::a"
+
+log() {
+    if command -v logger >/dev/null 2>&1; then
+        logger -t tg-ws-proxy-rs "$*"
+    else
+        echo "tg-ws-proxy-rs: $*"
+    fi
+}
+
+enabled() {
+    [ "$(nvram get tg_rust_enable 2>/dev/null)" = "1" ]
+}
+
+pid_alive() {
+    [ -s "$PID" ] || return 1
+    p="$(cat "$PID" 2>/dev/null)"
+    [ -n "$p" ] && kill -0 "$p" 2>/dev/null
+}
+
+start_proxy() {
+    [ -x "$BIN" ] || { log "binary is missing"; return 1; }
+    if pid_alive; then
+        return 0
+    fi
+    rm -f "$PID"
+    "$BIN" --transparent --port "$PORT" \
+        --transparent-interface "$LAN_IF" --transparent-mark "$MARK" \
+        --transparent-external-firewall --default-domains \
+        --pinned-upstream cfproxy --pinned-media-upstream cfproxy \
+        --no-outbound-proxy --max-connections 64 --quiet \
+        </dev/null >/dev/null 2>&1 &
+    p=$!
+    echo "$p" > "$PID"
+    sleep 3
+    if ! kill -0 "$p" 2>/dev/null; then
+        rm -f "$PID"
+        log "Rust proxy failed to start; Telegram TCP remains fail-closed"
+        return 1
+    fi
+    return 0
+}
+
+stop_proxy() {
+    if pid_alive; then
+        p="$(cat "$PID" 2>/dev/null)"
+        kill -TERM "$p" 2>/dev/null || true
+        n=0
+        while kill -0 "$p" 2>/dev/null && [ "$n" -lt 5 ]; do
+            sleep 1
+            n=$((n + 1))
+        done
+        kill -KILL "$p" 2>/dev/null || true
+    fi
+    rm -f "$PID"
+}
+
+create_sets() {
+    command -v ipset >/dev/null 2>&1 || return 1
+    ipset create "$SET4" hash:net family inet -exist || return 1
+    ipset create "$SET6" hash:net family inet6 -exist || return 1
+    ipset flush "$SET4" || return 1
+    ipset flush "$SET6" || return 1
+    for net in $V4_NETS $V4_EXACT; do
+        ipset add "$SET4" "$net" -exist || return 1
+    done
+    for net in $V6_NETS $V6_EXACT; do
+        ipset add "$SET6" "$net" -exist || return 1
+    done
+    return 0
+}
+
+install_static_drop4() {
+    iptables -N TG_RUST_DROP 2>/dev/null || true
+    iptables -F TG_RUST_DROP || return 1
+    iptables -A TG_RUST_DROP -p tcp --dport 53 -j RETURN || return 1
+    iptables -A TG_RUST_DROP -p tcp --dport 853 -j RETURN || return 1
+    for net in $V4_NETS $V4_EXACT; do
+        iptables -A TG_RUST_DROP -p tcp -d "$net" -j DROP || return 1
+    done
+    iptables -C FORWARD -i "$LAN_IF" -j TG_RUST_DROP 2>/dev/null || iptables -I FORWARD 1 -i "$LAN_IF" -j TG_RUST_DROP
+}
+
+install_static_drop6() {
+    ip6tables -N TG_RUST_DROP 2>/dev/null || true
+    ip6tables -F TG_RUST_DROP || return 1
+    ip6tables -A TG_RUST_DROP -p tcp --dport 53 -j RETURN || return 1
+    ip6tables -A TG_RUST_DROP -p tcp --dport 853 -j RETURN || return 1
+    for net in $V6_NETS $V6_EXACT; do
+        ip6tables -A TG_RUST_DROP -p tcp -d "$net" -j DROP || return 1
+    done
+    ip6tables -C FORWARD -i "$LAN_IF" -j TG_RUST_DROP 2>/dev/null || ip6tables -I FORWARD 1 -i "$LAN_IF" -j TG_RUST_DROP
+}
+
+install_drop4() {
+    iptables -N TG_RUST_DROP 2>/dev/null || true
+    iptables -F TG_RUST_DROP || return 1
+    iptables -A TG_RUST_DROP -p tcp --dport 53 -j RETURN || return 1
+    iptables -A TG_RUST_DROP -p tcp --dport 853 -j RETURN || return 1
+    iptables -A TG_RUST_DROP -p tcp -m set --match-set "$SET4" dst -j DROP || return 1
+    iptables -C FORWARD -i "$LAN_IF" -j TG_RUST_DROP 2>/dev/null || iptables -I FORWARD 1 -i "$LAN_IF" -j TG_RUST_DROP
+}
+
+install_drop6() {
+    ip6tables -N TG_RUST_DROP 2>/dev/null || true
+    ip6tables -F TG_RUST_DROP || return 1
+    ip6tables -A TG_RUST_DROP -p tcp --dport 53 -j RETURN || return 1
+    ip6tables -A TG_RUST_DROP -p tcp --dport 853 -j RETURN || return 1
+    ip6tables -A TG_RUST_DROP -p tcp -m set --match-set "$SET6" dst -j DROP || return 1
+    ip6tables -C FORWARD -i "$LAN_IF" -j TG_RUST_DROP 2>/dev/null || ip6tables -I FORWARD 1 -i "$LAN_IF" -j TG_RUST_DROP
+}
+
+setup_route4() {
+    rule="$(ip rule show 2>/dev/null | grep "^$PRIO:" || true)"
+    if [ -n "$rule" ]; then
+        echo "$rule" | grep -q "fwmark 0x1000000/0x1000000.*lookup $TABLE" || return 1
+    else
+        ip rule add pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" || return 1
+    fi
+    routes="$(ip route show table "$TABLE" 2>/dev/null)"
+    if [ -z "$routes" ]; then
+        ip route add local 0.0.0.0/0 dev lo table "$TABLE" || return 1
+    else
+        echo "$routes" | grep -Eq '^local (default|0\.0\.0\.0/0) dev lo' || return 1
+    fi
+    return 0
+}
+
+setup_route6() {
+    rule="$(ip -6 rule show 2>/dev/null | grep "^$PRIO:" || true)"
+    if [ -n "$rule" ]; then
+        echo "$rule" | grep -q "fwmark 0x1000000/0x1000000.*lookup $TABLE" || return 1
+    else
+        ip -6 rule add pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" || return 1
+    fi
+    routes="$(ip -6 route show table "$TABLE" 2>/dev/null)"
+    if [ -z "$routes" ]; then
+        ip -6 route add local ::/0 dev lo table "$TABLE" || return 1
+    else
+        echo "$routes" | grep -Eq '^local (default|::/0) dev lo' || return 1
+    fi
+    return 0
+}
+
+install_listener_guard4() {
+    iptables -C INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT
+    iptables -C INPUT -p tcp --dport "$PORT" -j DROP 2>/dev/null || iptables -I INPUT 2 -p tcp --dport "$PORT" -j DROP
+}
+
+install_listener_guard6() {
+    ip6tables -C INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT 2>/dev/null || ip6tables -I INPUT 1 -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT
+    ip6tables -C INPUT -p tcp --dport "$PORT" -j DROP 2>/dev/null || ip6tables -I INPUT 2 -p tcp --dport "$PORT" -j DROP
+}
+
+install_tproxy4() {
+    iptables -t mangle -N TG_RUST 2>/dev/null || true
+    iptables -t mangle -F TG_RUST || return 1
+    iptables -t mangle -A TG_RUST -p tcp --dport 53 -j RETURN || return 1
+    iptables -t mangle -A TG_RUST -p tcp --dport 853 -j RETURN || return 1
+    iptables -t mangle -A TG_RUST -p tcp -m connmark --mark "$MARK/$MARK" -j TPROXY --on-ip 0.0.0.0 --on-port "$PORT" --tproxy-mark "$MARK/$MARK" || return 1
+    iptables -t mangle -A TG_RUST -p tcp -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN || return 1
+    iptables -t mangle -A TG_RUST -p tcp -m set --match-set "$SET4" dst -m conntrack --ctstate NEW --tcp-flags SYN,ACK SYN -j CONNMARK --set-xmark "$MARK/$MARK" || return 1
+    iptables -t mangle -A TG_RUST -p tcp -m connmark --mark "$MARK/$MARK" -j TPROXY --on-ip 0.0.0.0 --on-port "$PORT" --tproxy-mark "$MARK/$MARK" || return 1
+    while iptables -t mangle -C PREROUTING -i "$LAN_IF" -j TG_RUST 2>/dev/null; do
+        iptables -t mangle -D PREROUTING -i "$LAN_IF" -j TG_RUST || break
+    done
+    iptables -t mangle -I PREROUTING 1 -i "$LAN_IF" -j TG_RUST || return 1
+    return 0
+}
+
+install_tproxy6() {
+    ip6tables -t mangle -N TG_RUST 2>/dev/null || true
+    ip6tables -t mangle -F TG_RUST || return 1
+    ip6tables -t mangle -A TG_RUST -p tcp --dport 53 -j RETURN || return 1
+    ip6tables -t mangle -A TG_RUST -p tcp --dport 853 -j RETURN || return 1
+    ip6tables -t mangle -A TG_RUST -p tcp -m connmark --mark "$MARK/$MARK" -j TPROXY --on-ip :: --on-port "$PORT" --tproxy-mark "$MARK/$MARK" || return 1
+    ip6tables -t mangle -A TG_RUST -p tcp -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN || return 1
+    ip6tables -t mangle -A TG_RUST -p tcp -m set --match-set "$SET6" dst -m conntrack --ctstate NEW --tcp-flags SYN,ACK SYN -j CONNMARK --set-xmark "$MARK/$MARK" || return 1
+    ip6tables -t mangle -A TG_RUST -p tcp -m connmark --mark "$MARK/$MARK" -j TPROXY --on-ip :: --on-port "$PORT" --tproxy-mark "$MARK/$MARK" || return 1
+    while ip6tables -t mangle -C PREROUTING -i "$LAN_IF" -j TG_RUST 2>/dev/null; do
+        ip6tables -t mangle -D PREROUTING -i "$LAN_IF" -j TG_RUST || break
+    done
+    ip6tables -t mangle -I PREROUTING 1 -i "$LAN_IF" -j TG_RUST || return 1
+    return 0
+}
+
+remove_tproxy4() {
+    while iptables -t mangle -C PREROUTING -i "$LAN_IF" -j TG_RUST 2>/dev/null; do
+        iptables -t mangle -D PREROUTING -i "$LAN_IF" -j TG_RUST || break
+    done
+    iptables -t mangle -F TG_RUST 2>/dev/null || true
+    iptables -t mangle -X TG_RUST 2>/dev/null || true
+}
+
+remove_tproxy6() {
+    while ip6tables -t mangle -C PREROUTING -i "$LAN_IF" -j TG_RUST 2>/dev/null; do
+        ip6tables -t mangle -D PREROUTING -i "$LAN_IF" -j TG_RUST || break
+    done
+    ip6tables -t mangle -F TG_RUST 2>/dev/null || true
+    ip6tables -t mangle -X TG_RUST 2>/dev/null || true
+}
+
+remove_drop4() {
+    while iptables -C FORWARD -i "$LAN_IF" -j TG_RUST_DROP 2>/dev/null; do
+        iptables -D FORWARD -i "$LAN_IF" -j TG_RUST_DROP || break
+    done
+    iptables -F TG_RUST_DROP 2>/dev/null || true
+    iptables -X TG_RUST_DROP 2>/dev/null || true
+}
+
+remove_drop6() {
+    while ip6tables -C FORWARD -i "$LAN_IF" -j TG_RUST_DROP 2>/dev/null; do
+        ip6tables -D FORWARD -i "$LAN_IF" -j TG_RUST_DROP || break
+    done
+    ip6tables -F TG_RUST_DROP 2>/dev/null || true
+    ip6tables -X TG_RUST_DROP 2>/dev/null || true
+}
+
+remove_listener_guard() {
+    while iptables -C INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT 2>/dev/null; do
+        iptables -D INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT || break
+    done
+    while iptables -C INPUT -p tcp --dport "$PORT" -j DROP 2>/dev/null; do
+        iptables -D INPUT -p tcp --dport "$PORT" -j DROP || break
+    done
+    while ip6tables -C INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT 2>/dev/null; do
+        ip6tables -D INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT || break
+    done
+    while ip6tables -C INPUT -p tcp --dport "$PORT" -j DROP 2>/dev/null; do
+        ip6tables -D INPUT -p tcp --dport "$PORT" -j DROP || break
+    done
+}
+
+remove_routes() {
+    ip rule del pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" 2>/dev/null || true
+    ip route del local 0.0.0.0/0 dev lo table "$TABLE" 2>/dev/null || true
+    ip -6 rule del pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" 2>/dev/null || true
+    ip -6 route del local ::/0 dev lo table "$TABLE" 2>/dev/null || true
+}
+
+remove_sets() {
+    ipset destroy "$SET4" 2>/dev/null || true
+    ipset destroy "$SET6" 2>/dev/null || true
+}
+
+stop_all() {
+    remove_tproxy4
+    remove_tproxy6
+    remove_drop4
+    remove_drop6
+    remove_listener_guard
+    remove_routes
+    remove_sets
+    stop_proxy
+}
+
+apply_all() {
+    if ! enabled; then
+        stop_all
+        return 0
+    fi
+
+    install_listener_guard4 || true
+    install_listener_guard6 || true
+
+    if ! create_sets; then
+        log "IPSet setup failed; installing static Telegram TCP drop rules"
+        stop_proxy
+        install_static_drop4 || true
+        install_static_drop6 || true
+        return 0
+    fi
+
+    install_drop4 || install_static_drop4 || true
+    install_drop6 || install_static_drop6 || true
+
+    if ! start_proxy; then
+        return 0
+    fi
+
+    if setup_route4 && install_tproxy4; then
+        log "IPv4 Telegram TCP interception active"
+    else
+        remove_tproxy4
+        log "IPv4 TPROXY unavailable; Telegram TCP is blocked fail-closed"
+    fi
+
+    if setup_route6 && install_tproxy6; then
+        log "IPv6 Telegram TCP interception active"
+    else
+        remove_tproxy6
+        log "IPv6 TPROXY unavailable; IPv6 Telegram TCP is blocked fail-closed"
+    fi
+    return 0
+}
+
+enable_service() {
+    nvram set tg_rust_enable=1
+    nvram commit
+    /sbin/restart_firewall
+}
+
+disable_service() {
+    nvram set tg_rust_enable=0
+    nvram commit
+    /sbin/restart_firewall
+}
+
+check_upstream() {
+    [ -x "$BIN" ] || { echo "Rust binary is missing"; return 1; }
+    "$BIN" --transparent --port "$PORT" \
+        --transparent-interface "$LAN_IF" --transparent-mark "$MARK" \
+        --transparent-external-firewall --default-domains \
+        --pinned-upstream cfproxy --pinned-media-upstream cfproxy \
+        --no-outbound-proxy --check
+}
+
+status() {
+    echo "tg_rust_enable=$(nvram get tg_rust_enable 2>/dev/null)"
+    if pid_alive; then
+        echo "Rust proxy: running (PID $(cat "$PID"))"
+    else
+        echo "Rust proxy: stopped"
+    fi
+    echo "--- IPv4 policy rules ---"
+    ip rule show 2>/dev/null | grep "$TABLE" || true
+    echo "--- IPv6 policy rules ---"
+    ip -6 rule show 2>/dev/null | grep "$TABLE" || true
+    echo "--- free memory ---"
+    free 2>/dev/null || true
+}
+
+case "${1:-apply}" in
+    apply) apply_all ;;
+    stop) stop_all ;;
+    enable) enable_service ;;
+    disable) disable_service ;;
+    check) check_upstream ;;
+    status) status ;;
+    *)
+        echo "Usage: $0 {apply|stop|enable|disable|check|status}"
+        exit 2
+        ;;
+esac
