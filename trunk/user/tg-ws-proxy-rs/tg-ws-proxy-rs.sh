@@ -381,6 +381,14 @@ apply_all() {
         log "IPv6 IPSet drop rule unavailable; static drop remains active"
     fi
 
+    # Do not activate TPROXY if the hardware-offload module resisted unload.
+    # The static/IPSet FORWARD drops above remain active in this failure case.
+    if grep -q '^hw_nat ' /proc/modules 2>/dev/null; then
+        log "HW-NAT module remains loaded; refusing to start Rust TPROXY; Telegram TCP stays blocked"
+        stop_proxy
+        return 0
+    fi
+
     if ! start_proxy; then
         return 0
     fi
