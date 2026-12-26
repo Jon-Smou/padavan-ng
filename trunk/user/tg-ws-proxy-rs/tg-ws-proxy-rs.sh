@@ -303,14 +303,16 @@ remove_sets() {
 }
 
 stop_all() {
+    # Stop interception first, but keep both the fail-closed drops and listener
+    # guard until the daemon has exited. Only then restore direct routing.
     remove_tproxy4
     remove_tproxy6
+    stop_proxy
+    remove_listener_guard
     remove_drop4
     remove_drop6
-    remove_listener_guard
     remove_routes
     remove_sets
-    stop_proxy
 }
 
 apply_all() {
