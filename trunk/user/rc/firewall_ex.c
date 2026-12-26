@@ -2285,6 +2285,10 @@ start_firewall_ex(void)
 	if (check_if_file_exist(opt_iptables_script))
 		doSystem("%s update", opt_iptables_script);
 
+	/* Rust Telegram TPROXY must be applied after app firewall scripts and before mangle unload. */
+	if (check_if_file_exist("/usr/sbin/tg-ws-proxy-rs.sh"))
+		doSystem("/usr/sbin/tg-ws-proxy-rs.sh apply");
+
 	/* enable IPv4 forward */
 	set_ipv4_forward(1);
 
