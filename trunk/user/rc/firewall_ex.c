@@ -2211,6 +2211,7 @@ start_firewall_ex(void)
 	char wan_ip[16], man_ip[16], lan_ip[16], lan_net[24] = {0};
 	const char *opt_iptables_script = "/opt/bin/update_iptables.sh";
 	const char *int_iptables_script = SCRIPT_POST_FIREWALL;
+	const char *tg_tunnel_script = "/usr/sbin/tg-tunnel-firewall.sh";
 
 	unit = 0;
 
@@ -2284,6 +2285,12 @@ start_firewall_ex(void)
 
 	if (check_if_file_exist(opt_iptables_script))
 		doSystem("%s update", opt_iptables_script);
+
+	/* Install Telegram TPROXY after user/opt rules and before mangle cleanup. */
+	if (check_if_file_exist(tg_tunnel_script)) {
+		doSystem("%s", tg_tunnel_script);
+		reload_nat_modules();
+	}
 
 	/* Rust Telegram TPROXY must be applied after app firewall scripts and before mangle unload. */
 	if (check_if_file_exist("/usr/sbin/tg-ws-proxy-rs.sh"))
