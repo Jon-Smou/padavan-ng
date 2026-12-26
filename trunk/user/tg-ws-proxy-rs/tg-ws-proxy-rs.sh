@@ -181,13 +181,19 @@ setup_route6() {
 }
 
 install_listener_guard4() {
-    iptables -C INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT
-    iptables -C INPUT -p tcp --dport "$PORT" -j DROP 2>/dev/null || iptables -I INPUT 2 -p tcp --dport "$PORT" -j DROP
+    iptables -N TG_WSPROXY_RS_INPUT 2>/dev/null || true
+    iptables -C TG_WSPROXY_RS_INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT 2>/dev/null || iptables -A TG_WSPROXY_RS_INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT || return 1
+    iptables -C TG_WSPROXY_RS_INPUT -p tcp --dport "$PORT" -j DROP 2>/dev/null || iptables -A TG_WSPROXY_RS_INPUT -p tcp --dport "$PORT" -j DROP || return 1
+    iptables -C TG_WSPROXY_RS_INPUT -j RETURN 2>/dev/null || iptables -A TG_WSPROXY_RS_INPUT -j RETURN || return 1
+    iptables -C INPUT -j TG_WSPROXY_RS_INPUT 2>/dev/null || iptables -I INPUT 1 -j TG_WSPROXY_RS_INPUT
 }
 
 install_listener_guard6() {
-    ip6tables -C INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT 2>/dev/null || ip6tables -I INPUT 1 -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT
-    ip6tables -C INPUT -p tcp --dport "$PORT" -j DROP 2>/dev/null || ip6tables -I INPUT 2 -p tcp --dport "$PORT" -j DROP
+    ip6tables -N TG_WSPROXY_RS_INPUT 2>/dev/null || true
+    ip6tables -C TG_WSPROXY_RS_INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT 2>/dev/null || ip6tables -A TG_WSPROXY_RS_INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT || return 1
+    ip6tables -C TG_WSPROXY_RS_INPUT -p tcp --dport "$PORT" -j DROP 2>/dev/null || ip6tables -A TG_WSPROXY_RS_INPUT -p tcp --dport "$PORT" -j DROP || return 1
+    ip6tables -C TG_WSPROXY_RS_INPUT -j RETURN 2>/dev/null || ip6tables -A TG_WSPROXY_RS_INPUT -j RETURN || return 1
+    ip6tables -C INPUT -j TG_WSPROXY_RS_INPUT 2>/dev/null || ip6tables -I INPUT 1 -j TG_WSPROXY_RS_INPUT
 }
 
 install_tproxy4() {
@@ -259,18 +265,16 @@ remove_drop6() {
 }
 
 remove_listener_guard() {
-    while iptables -C INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT 2>/dev/null; do
-        iptables -D INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT || break
+    while iptables -C INPUT -j TG_WSPROXY_RS_INPUT 2>/dev/null; do
+        iptables -D INPUT -j TG_WSPROXY_RS_INPUT || break
     done
-    while iptables -C INPUT -p tcp --dport "$PORT" -j DROP 2>/dev/null; do
-        iptables -D INPUT -p tcp --dport "$PORT" -j DROP || break
+    iptables -F TG_WSPROXY_RS_INPUT 2>/dev/null || true
+    iptables -X TG_WSPROXY_RS_INPUT 2>/dev/null || true
+    while ip6tables -C INPUT -j TG_WSPROXY_RS_INPUT 2>/dev/null; do
+        ip6tables -D INPUT -j TG_WSPROXY_RS_INPUT || break
     done
-    while ip6tables -C INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT 2>/dev/null; do
-        ip6tables -D INPUT -i "$LAN_IF" -p tcp -m mark --mark "$MARK/$MARK" -j ACCEPT || break
-    done
-    while ip6tables -C INPUT -p tcp --dport "$PORT" -j DROP 2>/dev/null; do
-        ip6tables -D INPUT -p tcp --dport "$PORT" -j DROP || break
-    done
+    ip6tables -F TG_WSPROXY_RS_INPUT 2>/dev/null || true
+    ip6tables -X TG_WSPROXY_RS_INPUT 2>/dev/null || true
 }
 
 remove_routes() {
