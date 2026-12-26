@@ -43,7 +43,7 @@ pid_alive() {
     esac
     kill -0 "$p" 2>/dev/null || return 1
     [ -r "/proc/$p/cmdline" ] || return 1
-    tr '\\000' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q 'tg-ws-proxy-rs'
+    tr '\000' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q 'tg-ws-proxy-rs'
 }
 
 start_proxy() {
