@@ -83,8 +83,6 @@ create_sets() {
     command -v ipset >/dev/null 2>&1 || return 1
     ipset create "$SET4" hash:net family inet -exist || return 1
     ipset create "$SET6" hash:net family inet6 -exist || return 1
-    ipset flush "$SET4" || return 1
-    ipset flush "$SET6" || return 1
     for net in $V4_NETS $V4_EXACT; do
         ipset add "$SET4" "$net" -exist || return 1
     done
@@ -95,42 +93,38 @@ create_sets() {
 }
 
 install_static_drop4() {
-    iptables -N TG_WSPROXY_RS_DROP 2>/dev/null || true
-    iptables -F TG_WSPROXY_RS_DROP || return 1
-    iptables -A TG_WSPROXY_RS_DROP -p tcp --dport 53 -j RETURN || return 1
-    iptables -A TG_WSPROXY_RS_DROP -p tcp --dport 853 -j RETURN || return 1
+    iptables -N TG_WSPROXY_RS_DROP_STATIC 2>/dev/null || true
+    iptables -C TG_WSPROXY_RS_DROP_STATIC -p tcp --dport 53 -j RETURN 2>/dev/null || iptables -A TG_WSPROXY_RS_DROP_STATIC -p tcp --dport 53 -j RETURN || return 1
+    iptables -C TG_WSPROXY_RS_DROP_STATIC -p tcp --dport 853 -j RETURN 2>/dev/null || iptables -A TG_WSPROXY_RS_DROP_STATIC -p tcp --dport 853 -j RETURN || return 1
     for net in $V4_NETS $V4_EXACT; do
-        iptables -A TG_WSPROXY_RS_DROP -p tcp -d "$net" -j DROP || return 1
+        iptables -C TG_WSPROXY_RS_DROP_STATIC -p tcp -d "$net" -j DROP 2>/dev/null || iptables -A TG_WSPROXY_RS_DROP_STATIC -p tcp -d "$net" -j DROP || return 1
     done
-    iptables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP 2>/dev/null || iptables -I FORWARD 1 -i "$LAN_IF" -j TG_WSPROXY_RS_DROP
+    iptables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP_STATIC 2>/dev/null || iptables -I FORWARD 1 -i "$LAN_IF" -j TG_WSPROXY_RS_DROP_STATIC
 }
 
 install_static_drop6() {
-    ip6tables -N TG_WSPROXY_RS_DROP 2>/dev/null || true
-    ip6tables -F TG_WSPROXY_RS_DROP || return 1
-    ip6tables -A TG_WSPROXY_RS_DROP -p tcp --dport 53 -j RETURN || return 1
-    ip6tables -A TG_WSPROXY_RS_DROP -p tcp --dport 853 -j RETURN || return 1
+    ip6tables -N TG_WSPROXY_RS_DROP_STATIC 2>/dev/null || true
+    ip6tables -C TG_WSPROXY_RS_DROP_STATIC -p tcp --dport 53 -j RETURN 2>/dev/null || ip6tables -A TG_WSPROXY_RS_DROP_STATIC -p tcp --dport 53 -j RETURN || return 1
+    ip6tables -C TG_WSPROXY_RS_DROP_STATIC -p tcp --dport 853 -j RETURN 2>/dev/null || ip6tables -A TG_WSPROXY_RS_DROP_STATIC -p tcp --dport 853 -j RETURN || return 1
     for net in $V6_NETS $V6_EXACT; do
-        ip6tables -A TG_WSPROXY_RS_DROP -p tcp -d "$net" -j DROP || return 1
+        ip6tables -C TG_WSPROXY_RS_DROP_STATIC -p tcp -d "$net" -j DROP 2>/dev/null || ip6tables -A TG_WSPROXY_RS_DROP_STATIC -p tcp -d "$net" -j DROP || return 1
     done
-    ip6tables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP 2>/dev/null || ip6tables -I FORWARD 1 -i "$LAN_IF" -j TG_WSPROXY_RS_DROP
+    ip6tables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP_STATIC 2>/dev/null || ip6tables -I FORWARD 1 -i "$LAN_IF" -j TG_WSPROXY_RS_DROP_STATIC
 }
 
 install_drop4() {
     iptables -N TG_WSPROXY_RS_DROP 2>/dev/null || true
-    iptables -F TG_WSPROXY_RS_DROP || return 1
-    iptables -A TG_WSPROXY_RS_DROP -p tcp --dport 53 -j RETURN || return 1
-    iptables -A TG_WSPROXY_RS_DROP -p tcp --dport 853 -j RETURN || return 1
-    iptables -A TG_WSPROXY_RS_DROP -p tcp -m set --match-set "$SET4" dst -j DROP || return 1
+    iptables -C TG_WSPROXY_RS_DROP -p tcp --dport 53 -j RETURN 2>/dev/null || iptables -A TG_WSPROXY_RS_DROP -p tcp --dport 53 -j RETURN || return 1
+    iptables -C TG_WSPROXY_RS_DROP -p tcp --dport 853 -j RETURN 2>/dev/null || iptables -A TG_WSPROXY_RS_DROP -p tcp --dport 853 -j RETURN || return 1
+    iptables -C TG_WSPROXY_RS_DROP -p tcp -m set --match-set "$SET4" dst -j DROP 2>/dev/null || iptables -A TG_WSPROXY_RS_DROP -p tcp -m set --match-set "$SET4" dst -j DROP || return 1
     iptables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP 2>/dev/null || iptables -I FORWARD 1 -i "$LAN_IF" -j TG_WSPROXY_RS_DROP
 }
 
 install_drop6() {
     ip6tables -N TG_WSPROXY_RS_DROP 2>/dev/null || true
-    ip6tables -F TG_WSPROXY_RS_DROP || return 1
-    ip6tables -A TG_WSPROXY_RS_DROP -p tcp --dport 53 -j RETURN || return 1
-    ip6tables -A TG_WSPROXY_RS_DROP -p tcp --dport 853 -j RETURN || return 1
-    ip6tables -A TG_WSPROXY_RS_DROP -p tcp -m set --match-set "$SET6" dst -j DROP || return 1
+    ip6tables -C TG_WSPROXY_RS_DROP -p tcp --dport 53 -j RETURN 2>/dev/null || ip6tables -A TG_WSPROXY_RS_DROP -p tcp --dport 53 -j RETURN || return 1
+    ip6tables -C TG_WSPROXY_RS_DROP -p tcp --dport 853 -j RETURN 2>/dev/null || ip6tables -A TG_WSPROXY_RS_DROP -p tcp --dport 853 -j RETURN || return 1
+    ip6tables -C TG_WSPROXY_RS_DROP -p tcp -m set --match-set "$SET6" dst -j DROP 2>/dev/null || ip6tables -A TG_WSPROXY_RS_DROP -p tcp -m set --match-set "$SET6" dst -j DROP || return 1
     ip6tables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP 2>/dev/null || ip6tables -I FORWARD 1 -i "$LAN_IF" -j TG_WSPROXY_RS_DROP
 }
 
@@ -245,19 +239,23 @@ remove_tproxy6() {
 }
 
 remove_drop4() {
-    while iptables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP 2>/dev/null; do
-        iptables -D FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP || break
+    for chain in TG_WSPROXY_RS_DROP TG_WSPROXY_RS_DROP_STATIC; do
+        while iptables -C FORWARD -i "$LAN_IF" -j "$chain" 2>/dev/null; do
+            iptables -D FORWARD -i "$LAN_IF" -j "$chain" || break
+        done
+        iptables -F "$chain" 2>/dev/null || true
+        iptables -X "$chain" 2>/dev/null || true
     done
-    iptables -F TG_WSPROXY_RS_DROP 2>/dev/null || true
-    iptables -X TG_WSPROXY_RS_DROP 2>/dev/null || true
 }
 
 remove_drop6() {
-    while ip6tables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP 2>/dev/null; do
-        ip6tables -D FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP || break
+    for chain in TG_WSPROXY_RS_DROP TG_WSPROXY_RS_DROP_STATIC; do
+        while ip6tables -C FORWARD -i "$LAN_IF" -j "$chain" 2>/dev/null; do
+            ip6tables -D FORWARD -i "$LAN_IF" -j "$chain" || break
+        done
+        ip6tables -F "$chain" 2>/dev/null || true
+        ip6tables -X "$chain" 2>/dev/null || true
     done
-    ip6tables -F TG_WSPROXY_RS_DROP 2>/dev/null || true
-    ip6tables -X TG_WSPROXY_RS_DROP 2>/dev/null || true
 }
 
 remove_listener_guard() {
