@@ -562,6 +562,10 @@ is_hwnat_allow(void)
 
 	int hw_nat_mode = nvram_get_int("hw_nat_mode");
 
+	/* Hardware NAT can bypass mangle/TPROXY; disable it only while Telegram tunnelling is enabled. */
+	if (nvram_match("tg_rust_enable", "1"))
+		return result;
+
 	if (sw_mode != 1 && sw_mode != 4)
 		return result;
 
