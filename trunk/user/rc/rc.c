@@ -978,6 +978,9 @@ shutdown_router(int level)
 	LED_CONTROL(BOARD_GPIO_LED_USB2, LED_OFF);
 #endif
 
+	if (check_if_file_exist("/usr/sbin/tg-ws-proxy-rs.sh"))
+		doSystem("/usr/sbin/tg-ws-proxy-rs.sh stop");
+
 	stop_wan();
 	if (level < 2) {
 		stop_services_lan_wan();
