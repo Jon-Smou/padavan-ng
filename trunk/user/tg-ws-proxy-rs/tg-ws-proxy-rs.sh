@@ -385,11 +385,17 @@ apply_all() {
     # The static/IPSet FORWARD drops above remain active in this failure case.
     if grep -q '^hw_nat ' /proc/modules 2>/dev/null; then
         log "HW-NAT module remains loaded; refusing to start Rust TPROXY; Telegram TCP stays blocked"
+        remove_tproxy4
+        remove_tproxy6
+        remove_routes
         stop_proxy
         return 0
     fi
 
     if ! start_proxy; then
+        remove_tproxy4
+        remove_tproxy6
+        remove_routes
         return 0
     fi
 
