@@ -10,6 +10,7 @@ PID=/var/run/tg-ws-proxy-rs.pid
 PORT=15000
 LAN_IF=br0
 MARK=0x01000000
+OUT_MARK=0x02000000
 TABLE=10443
 PRIO=10443
 SET4=tg_ws_proxy_rs_v4
@@ -50,7 +51,8 @@ start_proxy() {
         --transparent-interface "$LAN_IF" --transparent-mark "$MARK" \
         --transparent-external-firewall --default-domains \
         --pinned-upstream cfproxy --pinned-media-upstream cfproxy \
-        --no-outbound-proxy --max-connections 64 --quiet \
+        --outbound-mark "$OUT_MARK" --no-outbound-proxy \
+        --max-connections 64 --quiet \
         </dev/null >/dev/null 2>&1 &
     p=$!
     echo "$p" > "$PID"
@@ -365,7 +367,7 @@ check_upstream() {
         --transparent-interface "$LAN_IF" --transparent-mark "$MARK" \
         --transparent-external-firewall --default-domains \
         --pinned-upstream cfproxy --pinned-media-upstream cfproxy \
-        --no-outbound-proxy --check
+        --outbound-mark "$OUT_MARK" --no-outbound-proxy --check
 }
 
 status() {
