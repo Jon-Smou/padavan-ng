@@ -12,8 +12,10 @@ LAN_IF=br0
 MARK=0x01000000
 TABLE=10443
 PRIO=10443
-SET4=tg_rust_v4
-SET6=tg_rust_v6
+SET4=tg_ws_proxy_rs_v4
+SET6=tg_ws_proxy_rs_v6
+ROUTE4_STATE=/var/run/tg-ws-proxy-rs.route4
+ROUTE6_STATE=/var/run/tg-ws-proxy-rs.route6
 
 V4_NETS="91.108.56.0/22 91.108.4.0/22 91.108.8.0/22 91.108.16.0/22 91.108.12.0/22 149.154.160.0/20 91.105.192.0/23 91.108.20.0/22 185.76.151.0/24"
 V6_NETS="2001:0b28:f23d::/48 2001:0b28:f23f::/48 2001:067c:04e8::/48 2001:0b28:f23c::/48 2a0a:f280::/32"
@@ -91,58 +93,64 @@ create_sets() {
 }
 
 install_static_drop4() {
-    iptables -N TG_RUST_DROP 2>/dev/null || true
-    iptables -F TG_RUST_DROP || return 1
-    iptables -A TG_RUST_DROP -p tcp --dport 53 -j RETURN || return 1
-    iptables -A TG_RUST_DROP -p tcp --dport 853 -j RETURN || return 1
+    iptables -N TG_WSPROXY_RS_DROP 2>/dev/null || true
+    iptables -F TG_WSPROXY_RS_DROP || return 1
+    iptables -A TG_WSPROXY_RS_DROP -p tcp --dport 53 -j RETURN || return 1
+    iptables -A TG_WSPROXY_RS_DROP -p tcp --dport 853 -j RETURN || return 1
     for net in $V4_NETS $V4_EXACT; do
-        iptables -A TG_RUST_DROP -p tcp -d "$net" -j DROP || return 1
+        iptables -A TG_WSPROXY_RS_DROP -p tcp -d "$net" -j DROP || return 1
     done
-    iptables -C FORWARD -i "$LAN_IF" -j TG_RUST_DROP 2>/dev/null || iptables -I FORWARD 1 -i "$LAN_IF" -j TG_RUST_DROP
+    iptables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP 2>/dev/null || iptables -I FORWARD 1 -i "$LAN_IF" -j TG_WSPROXY_RS_DROP
 }
 
 install_static_drop6() {
-    ip6tables -N TG_RUST_DROP 2>/dev/null || true
-    ip6tables -F TG_RUST_DROP || return 1
-    ip6tables -A TG_RUST_DROP -p tcp --dport 53 -j RETURN || return 1
-    ip6tables -A TG_RUST_DROP -p tcp --dport 853 -j RETURN || return 1
+    ip6tables -N TG_WSPROXY_RS_DROP 2>/dev/null || true
+    ip6tables -F TG_WSPROXY_RS_DROP || return 1
+    ip6tables -A TG_WSPROXY_RS_DROP -p tcp --dport 53 -j RETURN || return 1
+    ip6tables -A TG_WSPROXY_RS_DROP -p tcp --dport 853 -j RETURN || return 1
     for net in $V6_NETS $V6_EXACT; do
-        ip6tables -A TG_RUST_DROP -p tcp -d "$net" -j DROP || return 1
+        ip6tables -A TG_WSPROXY_RS_DROP -p tcp -d "$net" -j DROP || return 1
     done
-    ip6tables -C FORWARD -i "$LAN_IF" -j TG_RUST_DROP 2>/dev/null || ip6tables -I FORWARD 1 -i "$LAN_IF" -j TG_RUST_DROP
+    ip6tables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP 2>/dev/null || ip6tables -I FORWARD 1 -i "$LAN_IF" -j TG_WSPROXY_RS_DROP
 }
 
 install_drop4() {
-    iptables -N TG_RUST_DROP 2>/dev/null || true
-    iptables -F TG_RUST_DROP || return 1
-    iptables -A TG_RUST_DROP -p tcp --dport 53 -j RETURN || return 1
-    iptables -A TG_RUST_DROP -p tcp --dport 853 -j RETURN || return 1
-    iptables -A TG_RUST_DROP -p tcp -m set --match-set "$SET4" dst -j DROP || return 1
-    iptables -C FORWARD -i "$LAN_IF" -j TG_RUST_DROP 2>/dev/null || iptables -I FORWARD 1 -i "$LAN_IF" -j TG_RUST_DROP
+    iptables -N TG_WSPROXY_RS_DROP 2>/dev/null || true
+    iptables -F TG_WSPROXY_RS_DROP || return 1
+    iptables -A TG_WSPROXY_RS_DROP -p tcp --dport 53 -j RETURN || return 1
+    iptables -A TG_WSPROXY_RS_DROP -p tcp --dport 853 -j RETURN || return 1
+    iptables -A TG_WSPROXY_RS_DROP -p tcp -m set --match-set "$SET4" dst -j DROP || return 1
+    iptables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP 2>/dev/null || iptables -I FORWARD 1 -i "$LAN_IF" -j TG_WSPROXY_RS_DROP
 }
 
 install_drop6() {
-    ip6tables -N TG_RUST_DROP 2>/dev/null || true
-    ip6tables -F TG_RUST_DROP || return 1
-    ip6tables -A TG_RUST_DROP -p tcp --dport 53 -j RETURN || return 1
-    ip6tables -A TG_RUST_DROP -p tcp --dport 853 -j RETURN || return 1
-    ip6tables -A TG_RUST_DROP -p tcp -m set --match-set "$SET6" dst -j DROP || return 1
-    ip6tables -C FORWARD -i "$LAN_IF" -j TG_RUST_DROP 2>/dev/null || ip6tables -I FORWARD 1 -i "$LAN_IF" -j TG_RUST_DROP
+    ip6tables -N TG_WSPROXY_RS_DROP 2>/dev/null || true
+    ip6tables -F TG_WSPROXY_RS_DROP || return 1
+    ip6tables -A TG_WSPROXY_RS_DROP -p tcp --dport 53 -j RETURN || return 1
+    ip6tables -A TG_WSPROXY_RS_DROP -p tcp --dport 853 -j RETURN || return 1
+    ip6tables -A TG_WSPROXY_RS_DROP -p tcp -m set --match-set "$SET6" dst -j DROP || return 1
+    ip6tables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP 2>/dev/null || ip6tables -I FORWARD 1 -i "$LAN_IF" -j TG_WSPROXY_RS_DROP
 }
 
 setup_route4() {
     rule="$(ip rule show 2>/dev/null | grep "^$PRIO:" || true)"
     if [ -n "$rule" ]; then
         echo "$rule" | grep -q "fwmark 0x1000000/0x1000000.*lookup $TABLE" || return 1
+        [ -f "$ROUTE4_STATE" ] || return 1
     else
         ip rule add pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" || return 1
     fi
     routes="$(ip route show table "$TABLE" 2>/dev/null)"
     if [ -z "$routes" ]; then
-        ip route add local 0.0.0.0/0 dev lo table "$TABLE" || return 1
+        if ! ip route add local 0.0.0.0/0 dev lo table "$TABLE"; then
+            ip rule del pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" 2>/dev/null || true
+            return 1
+        fi
     else
         echo "$routes" | grep -Eq '^local (default|0\.0\.0\.0/0) dev lo' || return 1
+        [ -f "$ROUTE4_STATE" ] || return 1
     fi
+    : > "$ROUTE4_STATE"
     return 0
 }
 
@@ -150,15 +158,21 @@ setup_route6() {
     rule="$(ip -6 rule show 2>/dev/null | grep "^$PRIO:" || true)"
     if [ -n "$rule" ]; then
         echo "$rule" | grep -q "fwmark 0x1000000/0x1000000.*lookup $TABLE" || return 1
+        [ -f "$ROUTE6_STATE" ] || return 1
     else
         ip -6 rule add pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" || return 1
     fi
     routes="$(ip -6 route show table "$TABLE" 2>/dev/null)"
     if [ -z "$routes" ]; then
-        ip -6 route add local ::/0 dev lo table "$TABLE" || return 1
+        if ! ip -6 route add local ::/0 dev lo table "$TABLE"; then
+            ip -6 rule del pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" 2>/dev/null || true
+            return 1
+        fi
     else
         echo "$routes" | grep -Eq '^local (default|::/0) dev lo' || return 1
+        [ -f "$ROUTE6_STATE" ] || return 1
     fi
+    : > "$ROUTE6_STATE"
     return 0
 }
 
@@ -173,67 +187,67 @@ install_listener_guard6() {
 }
 
 install_tproxy4() {
-    iptables -t mangle -N TG_RUST 2>/dev/null || true
-    iptables -t mangle -F TG_RUST || return 1
-    iptables -t mangle -A TG_RUST -p tcp --dport 53 -j RETURN || return 1
-    iptables -t mangle -A TG_RUST -p tcp --dport 853 -j RETURN || return 1
-    iptables -t mangle -A TG_RUST -p tcp -m connmark --mark "$MARK/$MARK" -j TPROXY --on-ip 0.0.0.0 --on-port "$PORT" --tproxy-mark "$MARK/$MARK" || return 1
-    iptables -t mangle -A TG_RUST -p tcp -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN || return 1
-    iptables -t mangle -A TG_RUST -p tcp -m set --match-set "$SET4" dst -m conntrack --ctstate NEW --tcp-flags SYN,ACK SYN -j CONNMARK --set-xmark "$MARK/$MARK" || return 1
-    iptables -t mangle -A TG_RUST -p tcp -m connmark --mark "$MARK/$MARK" -j TPROXY --on-ip 0.0.0.0 --on-port "$PORT" --tproxy-mark "$MARK/$MARK" || return 1
-    while iptables -t mangle -C PREROUTING -i "$LAN_IF" -j TG_RUST 2>/dev/null; do
-        iptables -t mangle -D PREROUTING -i "$LAN_IF" -j TG_RUST || break
+    iptables -t mangle -N TG_WSPROXY_RS 2>/dev/null || true
+    iptables -t mangle -F TG_WSPROXY_RS || return 1
+    iptables -t mangle -A TG_WSPROXY_RS -p tcp --dport 53 -j RETURN || return 1
+    iptables -t mangle -A TG_WSPROXY_RS -p tcp --dport 853 -j RETURN || return 1
+    iptables -t mangle -A TG_WSPROXY_RS -p tcp -m connmark --mark "$MARK/$MARK" -j TPROXY --on-ip 0.0.0.0 --on-port "$PORT" --tproxy-mark "$MARK/$MARK" || return 1
+    iptables -t mangle -A TG_WSPROXY_RS -p tcp -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN || return 1
+    iptables -t mangle -A TG_WSPROXY_RS -p tcp -m set --match-set "$SET4" dst -m conntrack --ctstate NEW --tcp-flags SYN,ACK SYN -j CONNMARK --set-xmark "$MARK/$MARK" || return 1
+    iptables -t mangle -A TG_WSPROXY_RS -p tcp -m connmark --mark "$MARK/$MARK" -j TPROXY --on-ip 0.0.0.0 --on-port "$PORT" --tproxy-mark "$MARK/$MARK" || return 1
+    while iptables -t mangle -C PREROUTING -i "$LAN_IF" -j TG_WSPROXY_RS 2>/dev/null; do
+        iptables -t mangle -D PREROUTING -i "$LAN_IF" -j TG_WSPROXY_RS || break
     done
-    iptables -t mangle -I PREROUTING 1 -i "$LAN_IF" -j TG_RUST || return 1
+    iptables -t mangle -I PREROUTING 1 -i "$LAN_IF" -j TG_WSPROXY_RS || return 1
     return 0
 }
 
 install_tproxy6() {
-    ip6tables -t mangle -N TG_RUST 2>/dev/null || true
-    ip6tables -t mangle -F TG_RUST || return 1
-    ip6tables -t mangle -A TG_RUST -p tcp --dport 53 -j RETURN || return 1
-    ip6tables -t mangle -A TG_RUST -p tcp --dport 853 -j RETURN || return 1
-    ip6tables -t mangle -A TG_RUST -p tcp -m connmark --mark "$MARK/$MARK" -j TPROXY --on-ip :: --on-port "$PORT" --tproxy-mark "$MARK/$MARK" || return 1
-    ip6tables -t mangle -A TG_RUST -p tcp -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN || return 1
-    ip6tables -t mangle -A TG_RUST -p tcp -m set --match-set "$SET6" dst -m conntrack --ctstate NEW --tcp-flags SYN,ACK SYN -j CONNMARK --set-xmark "$MARK/$MARK" || return 1
-    ip6tables -t mangle -A TG_RUST -p tcp -m connmark --mark "$MARK/$MARK" -j TPROXY --on-ip :: --on-port "$PORT" --tproxy-mark "$MARK/$MARK" || return 1
-    while ip6tables -t mangle -C PREROUTING -i "$LAN_IF" -j TG_RUST 2>/dev/null; do
-        ip6tables -t mangle -D PREROUTING -i "$LAN_IF" -j TG_RUST || break
+    ip6tables -t mangle -N TG_WSPROXY_RS 2>/dev/null || true
+    ip6tables -t mangle -F TG_WSPROXY_RS || return 1
+    ip6tables -t mangle -A TG_WSPROXY_RS -p tcp --dport 53 -j RETURN || return 1
+    ip6tables -t mangle -A TG_WSPROXY_RS -p tcp --dport 853 -j RETURN || return 1
+    ip6tables -t mangle -A TG_WSPROXY_RS -p tcp -m connmark --mark "$MARK/$MARK" -j TPROXY --on-ip :: --on-port "$PORT" --tproxy-mark "$MARK/$MARK" || return 1
+    ip6tables -t mangle -A TG_WSPROXY_RS -p tcp -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN || return 1
+    ip6tables -t mangle -A TG_WSPROXY_RS -p tcp -m set --match-set "$SET6" dst -m conntrack --ctstate NEW --tcp-flags SYN,ACK SYN -j CONNMARK --set-xmark "$MARK/$MARK" || return 1
+    ip6tables -t mangle -A TG_WSPROXY_RS -p tcp -m connmark --mark "$MARK/$MARK" -j TPROXY --on-ip :: --on-port "$PORT" --tproxy-mark "$MARK/$MARK" || return 1
+    while ip6tables -t mangle -C PREROUTING -i "$LAN_IF" -j TG_WSPROXY_RS 2>/dev/null; do
+        ip6tables -t mangle -D PREROUTING -i "$LAN_IF" -j TG_WSPROXY_RS || break
     done
-    ip6tables -t mangle -I PREROUTING 1 -i "$LAN_IF" -j TG_RUST || return 1
+    ip6tables -t mangle -I PREROUTING 1 -i "$LAN_IF" -j TG_WSPROXY_RS || return 1
     return 0
 }
 
 remove_tproxy4() {
-    while iptables -t mangle -C PREROUTING -i "$LAN_IF" -j TG_RUST 2>/dev/null; do
-        iptables -t mangle -D PREROUTING -i "$LAN_IF" -j TG_RUST || break
+    while iptables -t mangle -C PREROUTING -i "$LAN_IF" -j TG_WSPROXY_RS 2>/dev/null; do
+        iptables -t mangle -D PREROUTING -i "$LAN_IF" -j TG_WSPROXY_RS || break
     done
-    iptables -t mangle -F TG_RUST 2>/dev/null || true
-    iptables -t mangle -X TG_RUST 2>/dev/null || true
+    iptables -t mangle -F TG_WSPROXY_RS 2>/dev/null || true
+    iptables -t mangle -X TG_WSPROXY_RS 2>/dev/null || true
 }
 
 remove_tproxy6() {
-    while ip6tables -t mangle -C PREROUTING -i "$LAN_IF" -j TG_RUST 2>/dev/null; do
-        ip6tables -t mangle -D PREROUTING -i "$LAN_IF" -j TG_RUST || break
+    while ip6tables -t mangle -C PREROUTING -i "$LAN_IF" -j TG_WSPROXY_RS 2>/dev/null; do
+        ip6tables -t mangle -D PREROUTING -i "$LAN_IF" -j TG_WSPROXY_RS || break
     done
-    ip6tables -t mangle -F TG_RUST 2>/dev/null || true
-    ip6tables -t mangle -X TG_RUST 2>/dev/null || true
+    ip6tables -t mangle -F TG_WSPROXY_RS 2>/dev/null || true
+    ip6tables -t mangle -X TG_WSPROXY_RS 2>/dev/null || true
 }
 
 remove_drop4() {
-    while iptables -C FORWARD -i "$LAN_IF" -j TG_RUST_DROP 2>/dev/null; do
-        iptables -D FORWARD -i "$LAN_IF" -j TG_RUST_DROP || break
+    while iptables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP 2>/dev/null; do
+        iptables -D FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP || break
     done
-    iptables -F TG_RUST_DROP 2>/dev/null || true
-    iptables -X TG_RUST_DROP 2>/dev/null || true
+    iptables -F TG_WSPROXY_RS_DROP 2>/dev/null || true
+    iptables -X TG_WSPROXY_RS_DROP 2>/dev/null || true
 }
 
 remove_drop6() {
-    while ip6tables -C FORWARD -i "$LAN_IF" -j TG_RUST_DROP 2>/dev/null; do
-        ip6tables -D FORWARD -i "$LAN_IF" -j TG_RUST_DROP || break
+    while ip6tables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP 2>/dev/null; do
+        ip6tables -D FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP || break
     done
-    ip6tables -F TG_RUST_DROP 2>/dev/null || true
-    ip6tables -X TG_RUST_DROP 2>/dev/null || true
+    ip6tables -F TG_WSPROXY_RS_DROP 2>/dev/null || true
+    ip6tables -X TG_WSPROXY_RS_DROP 2>/dev/null || true
 }
 
 remove_listener_guard() {
@@ -252,10 +266,16 @@ remove_listener_guard() {
 }
 
 remove_routes() {
-    ip rule del pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" 2>/dev/null || true
-    ip route del local 0.0.0.0/0 dev lo table "$TABLE" 2>/dev/null || true
-    ip -6 rule del pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" 2>/dev/null || true
-    ip -6 route del local ::/0 dev lo table "$TABLE" 2>/dev/null || true
+    if [ -f "$ROUTE4_STATE" ]; then
+        ip rule del pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" 2>/dev/null || true
+        ip route del local 0.0.0.0/0 dev lo table "$TABLE" 2>/dev/null || true
+        rm -f "$ROUTE4_STATE"
+    fi
+    if [ -f "$ROUTE6_STATE" ]; then
+        ip -6 rule del pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" 2>/dev/null || true
+        ip -6 route del local ::/0 dev lo table "$TABLE" 2>/dev/null || true
+        rm -f "$ROUTE6_STATE"
+    fi
 }
 
 remove_sets() {
