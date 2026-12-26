@@ -339,6 +339,9 @@ mangle_chain_rules()
     local i port filter hash
     local jnfq="-j NFQUEUE --queue-num $NFQUEUE_NUM --queue-bypass"
 
+    # Do not desynchronise the Rust Telegram proxy's own Cloudflare WSS sockets.
+    echo "-I zapret_post -m mark --mark 0x02000000/0x02000000 -j RETURN"
+
     # allowed clients enable only for ipv4
     if [ -n "$CLIENTS_ALLOWED" ] && [ -z "$1" ]; then
         filter="-m mark --mark $FILTER_MARK/$FILTER_MARK"
@@ -476,6 +479,11 @@ firewall_start()
         fi
     else
         log "interfaces not defined, firewall rules not set"
+    fi
+
+    # Zapret may insert its PREROUTING jump at position 1; re-apply Rust TPROXY afterwards.
+    if [ -x /usr/sbin/tg-ws-proxy-rs.sh ]; then
+        /usr/sbin/tg-ws-proxy-rs.sh apply
     fi
 }
 
