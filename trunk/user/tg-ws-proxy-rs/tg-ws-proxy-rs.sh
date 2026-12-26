@@ -119,6 +119,22 @@ install_static_drop6() {
     ip6tables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP_STATIC 2>/dev/null || ip6tables -I FORWARD 1 -i "$LAN_IF" -j TG_WSPROXY_RS_DROP_STATIC
 }
 
+remove_static_drop4() {
+    while iptables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP_STATIC 2>/dev/null; do
+        iptables -D FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP_STATIC || break
+    done
+    iptables -F TG_WSPROXY_RS_DROP_STATIC 2>/dev/null || true
+    iptables -X TG_WSPROXY_RS_DROP_STATIC 2>/dev/null || true
+}
+
+remove_static_drop6() {
+    while ip6tables -C FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP_STATIC 2>/dev/null; do
+        ip6tables -D FORWARD -i "$LAN_IF" -j TG_WSPROXY_RS_DROP_STATIC || break
+    done
+    ip6tables -F TG_WSPROXY_RS_DROP_STATIC 2>/dev/null || true
+    ip6tables -X TG_WSPROXY_RS_DROP_STATIC 2>/dev/null || true
+}
+
 install_drop4() {
     iptables -N TG_WSPROXY_RS_DROP 2>/dev/null || true
     iptables -C TG_WSPROXY_RS_DROP -p tcp --dport 53 -j RETURN 2>/dev/null || iptables -A TG_WSPROXY_RS_DROP -p tcp --dport 53 -j RETURN || return 1
@@ -346,10 +362,18 @@ apply_all() {
         return 0
     fi
 
-    # Dynamic IPSet drops are an extra guard; the static chains above remain
-    # installed even if these optional rules cannot be added.
-    install_drop4 || log "IPv4 IPSet drop rule unavailable; static drop remains active"
-    install_drop6 || log "IPv6 IPSet drop rule unavailable; static drop remains active"
+    # Install the compact IPSet guards before removing the temporary static
+    # chains. If either IPSet rule fails, its static fail-closed chain remains.
+    if install_drop4; then
+        remove_static_drop4
+    else
+        log "IPv4 IPSet drop rule unavailable; static drop remains active"
+    fi
+    if install_drop6; then
+        remove_static_drop6
+    else
+        log "IPv6 IPSet drop rule unavailable; static drop remains active"
+    fi
 
     if ! start_proxy; then
         return 0
