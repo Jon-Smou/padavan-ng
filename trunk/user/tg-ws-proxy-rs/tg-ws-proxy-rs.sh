@@ -37,8 +37,13 @@ enabled() {
 
 pid_alive() {
     [ -s "$PID" ] || return 1
-    p="$(cat "$PID" 2>/dev/null)"
-    [ -n "$p" ] && kill -0 "$p" 2>/dev/null
+    p="$(cat "$PID" 2>/dev/null || true)"
+    case "$p" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    kill -0 "$p" 2>/dev/null || return 1
+    [ -r "/proc/$p/cmdline" ] || return 1
+    tr '\\000' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q 'tg-ws-proxy-rs'
 }
 
 start_proxy() {
@@ -57,7 +62,7 @@ start_proxy() {
     p=$!
     echo "$p" > "$PID"
     sleep 3
-    if ! kill -0 "$p" 2>/dev/null; then
+    if ! pid_alive; then
         rm -f "$PID"
         log "Rust proxy failed to start; Telegram TCP remains fail-closed"
         return 1
@@ -70,11 +75,13 @@ stop_proxy() {
         p="$(cat "$PID" 2>/dev/null)"
         kill -TERM "$p" 2>/dev/null || true
         n=0
-        while kill -0 "$p" 2>/dev/null && [ "$n" -lt 5 ]; do
+        while pid_alive && [ "$n" -lt 5 ]; do
             sleep 1
             n=$((n + 1))
         done
-        kill -KILL "$p" 2>/dev/null || true
+        if pid_alive; then
+            kill -KILL "$p" 2>/dev/null || true
+        fi
     fi
     rm -f "$PID"
 }
