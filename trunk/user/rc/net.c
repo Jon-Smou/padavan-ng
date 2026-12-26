@@ -704,9 +704,11 @@ reload_nat_modules(void)
 #if defined (USE_HW_NAT)
 	if ((hwnat_loaded) && ((!hwnat_allow) || (hwnat_loaded != hwnat_allow)))
 	{
-		hwnat_loaded = 0;
 		module_smart_unload("hw_nat", 0);
-		if (hwnat_allow)
+		hwnat_loaded = is_hwnat_loaded();
+		if (hwnat_loaded && !hwnat_allow)
+			logmessage(LOGNAME, "ERROR: Hardware NAT module remains loaded while Telegram TPROXY is enabled");
+		if (hwnat_allow && !hwnat_loaded)
 			sleep(1);
 	}
 #endif
