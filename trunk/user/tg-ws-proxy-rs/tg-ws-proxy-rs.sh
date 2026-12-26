@@ -134,45 +134,53 @@ install_drop6() {
 
 setup_route4() {
     rule="$(ip rule show 2>/dev/null | grep "^$PRIO:" || true)"
-    if [ -n "$rule" ]; then
-        echo "$rule" | grep -q "fwmark 0x1000000/0x1000000.*lookup $TABLE" || return 1
-        [ -f "$ROUTE4_STATE" ] || return 1
-    else
-        ip rule add pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" || return 1
-    fi
     routes="$(ip route show table "$TABLE" 2>/dev/null)"
-    if [ -z "$routes" ]; then
+    if [ -f "$ROUTE4_STATE" ]; then
+        if [ -n "$rule" ]; then
+            echo "$rule" | grep -q "fwmark 0x1000000/0x1000000.*lookup $TABLE" || return 1
+        else
+            ip rule add pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" || return 1
+        fi
+        if [ -z "$routes" ]; then
+            ip route add local 0.0.0.0/0 dev lo table "$TABLE" || return 1
+        else
+            echo "$routes" | grep -Eq '^local (default|0\.0\.0\.0/0) dev lo' || return 1
+        fi
+    else
+        [ -z "$rule" ] && [ -z "$routes" ] || return 1
+        ip rule add pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" || return 1
         if ! ip route add local 0.0.0.0/0 dev lo table "$TABLE"; then
             ip rule del pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" 2>/dev/null || true
             return 1
         fi
-    else
-        echo "$routes" | grep -Eq '^local (default|0\.0\.0\.0/0) dev lo' || return 1
-        [ -f "$ROUTE4_STATE" ] || return 1
+        : > "$ROUTE4_STATE"
     fi
-    : > "$ROUTE4_STATE"
     return 0
 }
 
 setup_route6() {
     rule="$(ip -6 rule show 2>/dev/null | grep "^$PRIO:" || true)"
-    if [ -n "$rule" ]; then
-        echo "$rule" | grep -q "fwmark 0x1000000/0x1000000.*lookup $TABLE" || return 1
-        [ -f "$ROUTE6_STATE" ] || return 1
-    else
-        ip -6 rule add pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" || return 1
-    fi
     routes="$(ip -6 route show table "$TABLE" 2>/dev/null)"
-    if [ -z "$routes" ]; then
+    if [ -f "$ROUTE6_STATE" ]; then
+        if [ -n "$rule" ]; then
+            echo "$rule" | grep -q "fwmark 0x1000000/0x1000000.*lookup $TABLE" || return 1
+        else
+            ip -6 rule add pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" || return 1
+        fi
+        if [ -z "$routes" ]; then
+            ip -6 route add local ::/0 dev lo table "$TABLE" || return 1
+        else
+            echo "$routes" | grep -Eq '^local (default|::/0) dev lo' || return 1
+        fi
+    else
+        [ -z "$rule" ] && [ -z "$routes" ] || return 1
+        ip -6 rule add pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" || return 1
         if ! ip -6 route add local ::/0 dev lo table "$TABLE"; then
             ip -6 rule del pref "$PRIO" fwmark "$MARK/$MARK" lookup "$TABLE" 2>/dev/null || true
             return 1
         fi
-    else
-        echo "$routes" | grep -Eq '^local (default|::/0) dev lo' || return 1
-        [ -f "$ROUTE6_STATE" ] || return 1
+        : > "$ROUTE6_STATE"
     fi
-    : > "$ROUTE6_STATE"
     return 0
 }
 
@@ -300,8 +308,13 @@ apply_all() {
         return 0
     fi
 
-    install_listener_guard4 || true
-    install_listener_guard6 || true
+    if ! install_listener_guard4 || ! install_listener_guard6; then
+        log "listener firewall guard unavailable; refusing to start a listening proxy"
+        stop_proxy
+        install_static_drop4 || true
+        install_static_drop6 || true
+        return 0
+    fi
 
     if ! create_sets; then
         log "IPSet setup failed; installing static Telegram TCP drop rules"
