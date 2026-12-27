@@ -706,8 +706,10 @@ reload_nat_modules(void)
 	{
 		module_smart_unload("hw_nat", 0);
 		hwnat_loaded = is_hwnat_loaded();
-		if (hwnat_loaded && !hwnat_allow)
-			logmessage(LOGNAME, "ERROR: Hardware NAT module remains loaded while Telegram TPROXY is enabled");
+		if ((hwnat_loaded & 0x0E) && !hwnat_allow)
+			logmessage(LOGNAME, "ERROR: Hardware NAT offload bits remain active while Telegram TPROXY is enabled");
+		else if ((hwnat_loaded & 0x01) && !hwnat_allow)
+			logmessage(LOGNAME, "INFO: Hardware NAT module remains resident, but offload modes are disabled for Telegram TPROXY");
 		if (hwnat_allow && !hwnat_loaded)
 			sleep(1);
 	}
