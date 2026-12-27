@@ -555,6 +555,7 @@
 			{"stubby_mode", "", NULL, EVM_RESTART_STUBBY|EVM_RESTART_DHCPD},
 #endif
 #if defined(APP_ZAPRET)
+			{"tg_rust_enable", "", NULL, EVM_RESTART_ZAPRET},
 			{"zapret_enable", "", NULL, EVM_RESTART_ZAPRET},
 			{"zapret_iface", "", NULL, EVM_RESTART_ZAPRET},
 			{"zapret_mode", "", NULL, EVM_RESTART_ZAPRET},
