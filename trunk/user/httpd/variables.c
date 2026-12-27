@@ -556,6 +556,7 @@
 #endif
 #if defined(APP_ZAPRET)
 			{"tg_rust_enable", "", NULL, EVM_RESTART_ZAPRET},
+			{"tg_rust_fail_closed", "", NULL, EVM_RESTART_ZAPRET},
 			{"zapret_enable", "", NULL, EVM_RESTART_ZAPRET},
 			{"zapret_iface", "", NULL, EVM_RESTART_ZAPRET},
 			{"zapret_mode", "", NULL, EVM_RESTART_ZAPRET},
