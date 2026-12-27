@@ -7,6 +7,7 @@ export PATH
 
 BIN=/usr/sbin/tg-ws-proxy-rs
 PID=/var/run/tg-ws-proxy-rs.pid
+WATCHDOG_PID=/var/run/tg-ws-proxy-rs.watchdog.pid
 PORT=15000
 LAN_IF=br0
 MARK=0x01000000
@@ -70,6 +71,15 @@ pid_alive() {
     tr '\000' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q 'tg-ws-proxy-rs'
 }
 
+watchdog_alive() {
+    [ -s "$WATCHDOG_PID" ] || return 1
+    w="$(cat "$WATCHDOG_PID" 2>/dev/null || true)"
+    case "$w" in ''|*[!0-9]*) return 1 ;; esac
+    kill -0 "$w" 2>/dev/null || return 1
+    [ -r "/proc/$w/cmdline" ] || return 1
+    tr '\000' ' ' < "/proc/$w/cmdline" 2>/dev/null | grep -q 'tg-ws-proxy-rs.sh watchdog'
+}
+
 start_proxy() {
     [ -x "$BIN" ] || { log "binary is missing"; return 1; }
     if pid_alive; then
@@ -88,7 +98,7 @@ start_proxy() {
     sleep 3
     if ! pid_alive; then
         rm -f "$PID"
-        log "Rust proxy failed to start; Telegram TCP remains fail-closed"
+        log "Rust proxy failed to start"
         return 1
     fi
     return 0
@@ -322,17 +332,97 @@ remove_listener_guard() {
     ip6tables -X TG_WSPROXY_RS_INPUT 2>/dev/null || true
 }
 
-remove_routes() {
+remove_route4() {
     if [ -f "$ROUTE4_STATE" ]; then
         ip rule del priority "$PRIO" fwmark "$MARK/$MARK" table "$TABLE" 2>/dev/null || true
         ip route del local 0.0.0.0/0 dev lo table "$TABLE" 2>/dev/null || true
         rm -f "$ROUTE4_STATE"
     fi
+}
+
+remove_route6() {
     if [ -f "$ROUTE6_STATE" ]; then
         ip -6 rule del priority "$PRIO" fwmark "$MARK/$MARK" table "$TABLE" 2>/dev/null || true
         ip -6 route del local ::/0 dev lo table "$TABLE" 2>/dev/null || true
         rm -f "$ROUTE6_STATE"
     fi
+}
+
+remove_routes() {
+    remove_route4
+    remove_route6
+}
+
+hwnat_offload_disabled() {
+    [ -d /sys/module/hw_nat ] || return 0
+    for param in wifi_offload udp_offload; do
+        file="/sys/module/hw_nat/parameters/$param"
+        [ -r "$file" ] || { log "HW-NAT parameter $param is unreadable; refusing TPROXY"; return 1; }
+        value="$(cat "$file" 2>/dev/null)" || return 1
+        case "$value" in
+            0|N|n|false|False|FALSE) ;;
+            *) log "HW-NAT $param is active or unknown ($value); refusing TPROXY"; return 1 ;;
+        esac
+    done
+    file=/sys/module/hw_nat/parameters/ipv6_offload
+    if [ -e "$file" ]; then
+        [ -r "$file" ] || { log "HW-NAT ipv6_offload is unreadable; refusing TPROXY"; return 1; }
+        value="$(cat "$file" 2>/dev/null)" || return 1
+        case "$value" in
+            0|N|n|false|False|FALSE) ;;
+            *) log "HW-NAT ipv6_offload is active or unknown ($value); refusing TPROXY"; return 1 ;;
+        esac
+    fi
+    return 0
+}
+
+stop_watchdog() {
+    if watchdog_alive; then
+        w="$(cat "$WATCHDOG_PID" 2>/dev/null)"
+        kill -TERM "$w" 2>/dev/null || true
+        n=0
+        while kill -0 "$w" 2>/dev/null && [ "$n" -lt 3 ]; do
+            sleep 1
+            n=$((n + 1))
+        done
+    fi
+    rm -f "$WATCHDOG_PID"
+}
+
+start_watchdog() {
+    if watchdog_alive; then return 0; fi
+    rm -f "$WATCHDOG_PID"
+    "$0" watchdog </dev/null >/dev/null 2>&1 &
+    w=$!
+    echo "$w" > "$WATCHDOG_PID"
+    sleep 1
+    if ! watchdog_alive; then
+        rm -f "$WATCHDOG_PID"
+        log "failed to start proxy watchdog"
+        return 1
+    fi
+    return 0
+}
+
+watchdog_loop() {
+    trap 'exit 0' TERM INT
+    while pid_alive; do sleep 5; done
+    log "Rust proxy process exited; removing transparent interception"
+    remove_tproxy4
+    remove_tproxy6
+    remove_route4
+    remove_route6
+    remove_listener_guard
+    if fail_closed_enabled; then
+        log "fail-closed enabled; Telegram drop guards remain active"
+    else
+        remove_drop4
+        remove_drop6
+        remove_sets
+        log "fail-open: Telegram traffic restored to direct WAN"
+    fi
+    rm -f "$WATCHDOG_PID"
+    exit 0
 }
 
 remove_sets() {
@@ -341,6 +431,8 @@ remove_sets() {
 }
 
 stop_all() {
+    # Prevent watchdog cleanup racing with an intentional service shutdown.
+    stop_watchdog
     # Stop interception first, but keep both the fail-closed drops and listener
     # guard until the daemon has exited. Only then restore direct routing.
     remove_tproxy4
@@ -384,12 +476,15 @@ apply_all() {
 
     if ! install_listener_guard4 || ! install_listener_guard6; then
         log "listener firewall guard unavailable; refusing to start a listening proxy"
+        remove_listener_guard
         stop_proxy
         return 0
     fi
 
     if ! create_sets; then
         log "IPSet setup failed; Telegram remains on direct WAN access"
+        remove_listener_guard
+        remove_sets
         stop_proxy
         return 0
     fi
@@ -408,15 +503,30 @@ apply_all() {
         fi
     fi
 
-    # Padavan's net.c disables HW-NAT offload through is_hwnat_allow() while
-    # tg_rust_enable=1. The module may remain resident with offload disabled;
-    # module presence alone is not evidence that hardware forwarding is active.
+    # Padavan should disable HW-NAT before TPROXY. Verify the actual module
+    # parameters instead of trusting module presence or a successful reload.
+    if ! hwnat_offload_disabled; then
+        remove_listener_guard
+        if ! fail_closed_enabled; then
+            remove_drop4
+            remove_drop6
+            remove_static_drop4
+            remove_static_drop6
+            remove_sets
+            log "HW-NAT state unsafe; Telegram remains on direct WAN"
+        else
+            log "HW-NAT state unsafe; Telegram remains blocked by fail-closed option"
+        fi
+        return 0
+    fi
 
     if ! start_proxy; then
         remove_tproxy4
         remove_tproxy6
         remove_routes
+        remove_listener_guard
         if ! fail_closed_enabled; then
+            remove_sets
             remove_drop4
             remove_drop6
             remove_static_drop4
@@ -432,6 +542,7 @@ apply_all() {
         log "IPv4 Telegram TCP interception active"
     else
         remove_tproxy4
+        remove_route4
         if fail_closed_enabled; then
             log "IPv4 TPROXY unavailable; Telegram TCP remains blocked by fail-closed option"
         else
@@ -445,6 +556,7 @@ apply_all() {
         log "IPv6 Telegram TCP interception active"
     else
         remove_tproxy6
+        remove_route6
         if fail_closed_enabled; then
             log "IPv6 TPROXY unavailable; IPv6 Telegram TCP remains blocked by fail-closed option"
         else
@@ -452,6 +564,21 @@ apply_all() {
             remove_static_drop6
             log "IPv6 TPROXY unavailable; IPv6 Telegram uses direct WAN access"
         fi
+    fi
+    if ! start_watchdog; then
+        remove_tproxy4
+        remove_tproxy6
+        remove_routes
+        remove_listener_guard
+        stop_proxy
+        if ! fail_closed_enabled; then
+            remove_drop4
+            remove_drop6
+            remove_static_drop4
+            remove_static_drop6
+            remove_sets
+        fi
+        log "watchdog unavailable; transparent proxy stopped safely"
     fi
     return 0
 }
@@ -496,6 +623,7 @@ status() {
 case "${1:-apply}" in
     apply) apply_all ;;
     stop) stop_all ;;
+    watchdog) watchdog_loop ;;
     enable) enable_service ;;
     disable) disable_service ;;
     check) check_upstream ;;
