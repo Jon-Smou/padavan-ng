@@ -29,7 +29,6 @@ let IPSetList = [<% get_ipset_list_hook(); %>];
 
 $j(document).ready(function() {
 	init_itoggle('zapret_enable', change_zapret_enabled);
-	init_itoggle('tg_rust_enable');
 });
 
 </script>
@@ -349,23 +348,6 @@ function zapret_strategy_change(o, v) {
                                     <div class="alert alert-info" style="margin: 10px;">NFQWS2 встроен в прошивку. Режим «Авто» ведёт auto-hostlist, а профиль по умолчанию использует circular для переключения TCP/QUIC-стратегий при неудачах.</div>
 
                                     <table width="100%" cellpadding="4" cellspacing="0" class="table" id="tbl_zapret">
-                                        <tr>
-                                            <th width="50%">Telegram через Rust Proxy</th>
-                                            <td>
-                                                <div class="main_itoggle">
-                                                    <div id="tg_rust_enable_on_of">
-                                                        <input type="checkbox" id="tg_rust_enable_fake" <% nvram_match_x("", "tg_rust_enable", "1", "value=1 checked"); %><% nvram_match_x("", "tg_rust_enable", "0", "value=0"); %>>
-                                                    </div>
-                                                </div>
-                                                <div style="position: absolute; margin-left: -10000px;">
-                                                    <input type="radio" name="tg_rust_enable" id="tg_rust_enable_1" class="input" value="1" <% nvram_match_x("", "tg_rust_enable", "1", "checked"); %>/>
-                                                    <input type="radio" name="tg_rust_enable" id="tg_rust_enable_0" class="input" value="0" <% nvram_match_x("", "tg_rust_enable", "0", "checked"); %>/>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                        <tr>
-                                            <td colspan="2"><div class="alert alert-info" style="margin: 6px 0;">Rust Proxy перехватывает только трафик Telegram. Остальной трафик идёт напрямую. При недоступности защищённого upstream Telegram не уходит в обычный TCP-обход.</div></td>
-                                        </tr>
                                         <tr>
                                             <th width="50%" style="border-top: 0 none"><a class="help_tooltip" href="javascript:void(0);" onmouseover="openTooltip(this, 25, 2);"><#Adm_Svc_Zapret_Enable#></a></th>
                                             <td style="border-top: 0 none">
