@@ -20,7 +20,7 @@
 <script type="text/javascript" src="/help.js"></script>
 <script>
 var $j = jQuery.noConflict();
-$j(document).ready(function() { init_itoggle('tg_rust_enable'); });
+$j(document).ready(function() { init_itoggle('tg_rust_enable'); init_itoggle('tg_rust_fail_closed'); });
 <% login_state_hook(); %>
 function initial(){ show_banner(1); show_menu(5,7,9); show_footer(); load_body(); }
 function applyRule(){
@@ -77,8 +77,20 @@ function done_validating(action){ refreshpage(); }
                                         </div>
                                     </td>
                                 </tr>
+                                <tr>
+                                    <th width="50%">Блокировать Telegram при отказе туннеля</th>
+                                    <td>
+                                        <div class="main_itoggle"><div id="tg_rust_fail_closed_on_of">
+                                            <input type="checkbox" id="tg_rust_fail_closed_fake" <% nvram_match_x("", "tg_rust_fail_closed", "1", "value=1 checked"); %><% nvram_match_x("", "tg_rust_fail_closed", "0", "value=0"); %>>
+                                        </div></div>
+                                        <div style="position: absolute; margin-left: -10000px;">
+                                            <input type="radio" name="tg_rust_fail_closed" id="tg_rust_fail_closed_1" class="input" value="1" <% nvram_match_x("", "tg_rust_fail_closed", "1", "checked"); %>/>
+                                            <input type="radio" name="tg_rust_fail_closed" id="tg_rust_fail_closed_0" class="input" value="0" <% nvram_match_x("", "tg_rust_fail_closed", "0", "checked"); %>/>
+                                        </div>
+                                    </td>
+                                </tr>
                                 <tr><td colspan="2"><div class="alert alert-info" style="margin: 6px 0;">
-                                    Перехватывается только TCP-трафик Telegram из локальной сети и направляется через защищённый Cloudflare WebSocket upstream. Остальной трафик идёт напрямую. При отказе туннеля Telegram TCP блокируется, а не отправляется напрямую.
+                                    Перехватывается только TCP-трафик Telegram из локальной сети и направляется через Cloudflare WebSocket upstream. Остальной трафик идёт напрямую. По умолчанию при отказе туннеля Telegram использует обычное подключение напрямую. Включите отдельную опцию выше, если хотите блокировать Telegram при отказе туннеля.
                                 </div></td></tr>
                                 <tr><td colspan="2"><div class="alert alert-warning" style="margin: 6px 0;">
                                     После включения нажмите «Применить». Дождитесь перезапуска сетевых правил. Доступность Telegram зависит от соединения с upstream.
