@@ -29,6 +29,7 @@ let IPSetList = [<% get_ipset_list_hook(); %>];
 
 $j(document).ready(function() {
 	init_itoggle('zapret_enable', change_zapret_enabled);
+	init_itoggle('tg_rust_enable');
 });
 
 </script>
