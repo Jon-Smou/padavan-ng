@@ -45,6 +45,20 @@ enabled() {
     esac
 }
 
+fail_closed_enabled() {
+    value="$(nvram get tg_rust_fail_closed 2>/dev/null)"
+    case "$value" in
+        1) return 0 ;;
+        0) return 1 ;;
+        *)
+            # Direct access is the default when the proxy is unavailable.
+            nvram set tg_rust_fail_closed=0
+            nvram commit
+            return 1
+            ;;
+    esac
+}
+
 pid_alive() {
     [ -s "$PID" ] || return 1
     p="$(cat "$PID" 2>/dev/null || true)"
@@ -345,17 +359,27 @@ apply_all() {
         return 0
     fi
 
-    # Put static fail-closed drops in FORWARD before touching IPSet or TPROXY.
-    # This prevents a direct-WAN gap during first enable and firewall rebuilds.
-    if ! install_static_drop4; then
-        log "FATAL: cannot install IPv4 Telegram fail-closed rules"
-        stop_proxy
-        return 0
+    # Load the kernel TPROXY target explicitly; this legacy kernel does not
+    # reliably autoload xt_TPROXY from the iptables extension.
+    if ! modprobe xt_TPROXY 2>/dev/null; then
+        log "xt_TPROXY module could not be loaded; interception will remain inactive"
     fi
-    if ! install_static_drop6; then
-        log "FATAL: cannot install IPv6 Telegram fail-closed rules"
-        stop_proxy
-        return 0
+
+    if fail_closed_enabled; then
+        # Install temporary static guards before IPSet/TPROXY setup so that
+        # enabling explicit fail-closed mode never creates a direct-WAN gap.
+        if ! install_static_drop4 || ! install_static_drop6; then
+            log "FATAL: cannot install fail-closed Telegram guards"
+            stop_proxy
+            return 0
+        fi
+    else
+        # Direct access is the default. Remove any guards left by a previous
+        # fail-closed setting before attempting to start the proxy.
+        remove_drop4
+        remove_drop6
+        remove_static_drop4
+        remove_static_drop6
     fi
 
     if ! install_listener_guard4 || ! install_listener_guard6; then
@@ -365,39 +389,42 @@ apply_all() {
     fi
 
     if ! create_sets; then
-        log "IPSet setup failed; static Telegram TCP drops remain active"
+        log "IPSet setup failed; Telegram remains on direct WAN access"
         stop_proxy
         return 0
     fi
 
-    # Install the compact IPSet guards before removing the temporary static
-    # chains. If either IPSet rule fails, its static fail-closed chain remains.
-    if install_drop4; then
-        remove_static_drop4
-    else
-        log "IPv4 IPSet drop rule unavailable; static drop remains active"
-    fi
-    if install_drop6; then
-        remove_static_drop6
-    else
-        log "IPv6 IPSet drop rule unavailable; static drop remains active"
+    if fail_closed_enabled; then
+        # Keep static drops until the corresponding IPSet guard is installed.
+        if install_drop4; then
+            remove_static_drop4
+        else
+            log "IPv4 IPSet drop rule unavailable; static fail-closed guard remains"
+        fi
+        if install_drop6; then
+            remove_static_drop6
+        else
+            log "IPv6 IPSet drop rule unavailable; static fail-closed guard remains"
+        fi
     fi
 
-    # Do not activate TPROXY if the hardware-offload module resisted unload.
-    # The static/IPSet FORWARD drops above remain active in this failure case.
-    if grep -q '^hw_nat ' /proc/modules 2>/dev/null; then
-        log "HW-NAT module remains loaded; refusing to start Rust TPROXY; Telegram TCP stays blocked"
-        remove_tproxy4
-        remove_tproxy6
-        remove_routes
-        stop_proxy
-        return 0
-    fi
+    # Padavan's net.c disables HW-NAT offload through is_hwnat_allow() while
+    # tg_rust_enable=1. The module may remain resident with offload disabled;
+    # module presence alone is not evidence that hardware forwarding is active.
 
     if ! start_proxy; then
         remove_tproxy4
         remove_tproxy6
         remove_routes
+        if ! fail_closed_enabled; then
+            remove_drop4
+            remove_drop6
+            remove_static_drop4
+            remove_static_drop6
+            log "Rust proxy unavailable; Telegram uses direct WAN access"
+        else
+            log "Rust proxy unavailable; Telegram TCP remains blocked by fail-closed option"
+        fi
         return 0
     fi
 
@@ -405,14 +432,26 @@ apply_all() {
         log "IPv4 Telegram TCP interception active"
     else
         remove_tproxy4
-        log "IPv4 TPROXY unavailable; Telegram TCP is blocked fail-closed"
+        if fail_closed_enabled; then
+            log "IPv4 TPROXY unavailable; Telegram TCP remains blocked by fail-closed option"
+        else
+            remove_drop4
+            remove_static_drop4
+            log "IPv4 TPROXY unavailable; Telegram uses direct WAN access"
+        fi
     fi
 
     if setup_route6 && install_tproxy6; then
         log "IPv6 Telegram TCP interception active"
     else
         remove_tproxy6
-        log "IPv6 TPROXY unavailable; IPv6 Telegram TCP is blocked fail-closed"
+        if fail_closed_enabled; then
+            log "IPv6 TPROXY unavailable; IPv6 Telegram TCP remains blocked by fail-closed option"
+        else
+            remove_drop6
+            remove_static_drop6
+            log "IPv6 TPROXY unavailable; IPv6 Telegram uses direct WAN access"
+        fi
     fi
     return 0
 }
@@ -440,6 +479,7 @@ check_upstream() {
 
 status() {
     echo "tg_rust_enable=$(nvram get tg_rust_enable 2>/dev/null)"
+    echo "tg_rust_fail_closed=$(nvram get tg_rust_fail_closed 2>/dev/null)"
     if pid_alive; then
         echo "Rust proxy: running (PID $(cat "$PID"))"
     else
