@@ -586,13 +586,13 @@ apply_all() {
 enable_service() {
     nvram set tg_rust_enable=1
     nvram commit
-    /sbin/restart_firewall
+    /sbin/restart_nat_modules
 }
 
 disable_service() {
     nvram set tg_rust_enable=0
     nvram commit
-    /sbin/restart_firewall
+    /sbin/restart_nat_modules
 }
 
 check_upstream() {
