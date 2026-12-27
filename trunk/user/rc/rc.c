@@ -1834,6 +1834,10 @@ main(int argc, char **argv)
 	else if (!strcmp(base, "restart_networkmap")) {
 		restart_networkmap();
 	}
+	else if (!strcmp(base, "restart_nat_modules")) {
+		/* Wait for HW-NAT reload before TPROXY preflight. */
+		notify_rc_and_wait(RCN_RESTART_FIREWALL, 15);
+	}
 	else if (!strcmp(base, "restart_firewall")) {
 		restart_firewall();
 	}
