@@ -32,7 +32,17 @@ log() {
 }
 
 enabled() {
-    [ "$(nvram get tg_rust_enable 2>/dev/null)" = "1" ]
+    value="$(nvram get tg_rust_enable 2>/dev/null)"
+    case "$value" in
+        1) return 0 ;;
+        0) return 1 ;;
+        *)
+            # Initialize the persistent setting on first boot; safe default is OFF.
+            nvram set tg_rust_enable=0
+            nvram commit
+            return 1
+            ;;
+    esac
 }
 
 pid_alive() {
