@@ -24,7 +24,7 @@ V4_EXACT="149.154.175.50 149.154.175.51 149.154.175.53 149.154.175.54 149.154.17
 V6_EXACT="2001:0b28:f23d:f001::a 2001:067c:04e8:f002::a 2001:0b28:f23d:f003::a 2001:067c:04e8:f004::a 2001:0b28:f23f:f005::a"
 
 log() {
-    if command -v logger >/dev/null 2>&1; then
+    if [ -x /usr/bin/logger ] || [ -x /sbin/logger ]; then
         logger -t tg-ws-proxy-rs "$*"
     else
         echo "tg-ws-proxy-rs: $*"
@@ -103,7 +103,7 @@ stop_proxy() {
 }
 
 create_sets() {
-    command -v ipset >/dev/null 2>&1 || return 1
+    [ -x /sbin/ipset ] || return 1
     ipset create "$SET4" hash:net family inet -exist || return 1
     ipset create "$SET6" hash:net family inet6 -exist || return 1
     for net in $V4_NETS $V4_EXACT; do
