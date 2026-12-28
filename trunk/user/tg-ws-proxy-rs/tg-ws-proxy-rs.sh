@@ -8,6 +8,7 @@ export PATH
 BIN=/usr/sbin/tg-ws-proxy-rs
 PID=/var/run/tg-ws-proxy-rs.pid
 WATCHDOG_PID=/var/run/tg-ws-proxy-rs.watchdog.pid
+CF_TLS_STATE=/var/run/tg-ws-proxy-rs.cf-disable-tls
 PORT=15000
 LAN_IF=br0
 MARK=0x01000000
@@ -40,6 +41,20 @@ enabled() {
         *)
             # Initialize the persistent setting on first boot; safe default is OFF.
             nvram set tg_rust_enable=0
+            nvram commit
+            return 1
+            ;;
+    esac
+}
+
+cf_disable_tls_enabled() {
+    value="$(nvram get tg_rust_cf_disable_tls 2>/dev/null)"
+    case "$value" in
+        1) return 0 ;;
+        0) return 1 ;;
+        *)
+            # TLS remains enabled unless the user explicitly opts into plaintext WS.
+            nvram set tg_rust_cf_disable_tls=0
             nvram commit
             return 1
             ;;
@@ -86,12 +101,17 @@ start_proxy() {
         return 0
     fi
     rm -f "$PID"
+    CF_TLS_ARGS=""
+    if cf_disable_tls_enabled; then
+        CF_TLS_ARGS="--cf-disable-tls"
+    fi
+    # Intentional word splitting: CF_TLS_ARGS is either empty or one fixed CLI flag.
     "$BIN" --transparent --port "$PORT" \
         --transparent-interface "$LAN_IF" --transparent-mark "$MARK" \
         --transparent-external-firewall --default-domains \
         --dc-ip 2:149.154.167.220 --dc-ip 4:149.154.167.220 \
         --outbound-mark "$OUT_MARK" --no-outbound-proxy \
-        --max-connections 64 --quiet \
+        $CF_TLS_ARGS --max-connections 64 --quiet \
         </dev/null >/dev/null 2>&1 &
     p=$!
     echo "$p" > "$PID"
@@ -100,6 +120,11 @@ start_proxy() {
         rm -f "$PID"
         log "Rust proxy failed to start"
         return 1
+    fi
+    if cf_disable_tls_enabled; then
+        echo 1 > "$CF_TLS_STATE"
+    else
+        echo 0 > "$CF_TLS_STATE"
     fi
     return 0
 }
@@ -443,12 +468,26 @@ stop_all() {
     remove_drop6
     remove_routes
     remove_sets
+    rm -f "$CF_TLS_STATE"
 }
 
 apply_all() {
     if ! enabled; then
         stop_all
         return 0
+    fi
+
+    # A TLS-mode change requires a daemon restart. Stop the watchdog first so
+    # it cannot mistake the intentional restart for a crash and remove TPROXY.
+    if pid_alive; then
+        desired_tls=0
+        if cf_disable_tls_enabled; then desired_tls=1; fi
+        running_tls="$(cat "$CF_TLS_STATE" 2>/dev/null || echo unknown)"
+        if [ "$running_tls" != "$desired_tls" ]; then
+            stop_watchdog
+            stop_proxy
+            log "restarting Rust proxy for Cloudflare WebSocket TLS mode change (cf_disable_tls=$desired_tls)"
+        fi
     fi
 
     # Load the kernel TPROXY target explicitly; this legacy kernel does not
@@ -597,17 +636,23 @@ disable_service() {
 
 check_upstream() {
     [ -x "$BIN" ] || { echo "Rust binary is missing"; return 1; }
+    CF_TLS_ARGS=""
+    if cf_disable_tls_enabled; then
+        CF_TLS_ARGS="--cf-disable-tls"
+    fi
     "$BIN" --transparent --port "$PORT" \
         --transparent-interface "$LAN_IF" --transparent-mark "$MARK" \
         --transparent-external-firewall --default-domains \
         --dc-ip 2:149.154.167.220 --dc-ip 4:149.154.167.220 \
-        --outbound-mark "$OUT_MARK" --no-outbound-proxy --check
+        --outbound-mark "$OUT_MARK" --no-outbound-proxy $CF_TLS_ARGS --check
 }
 
 status() {
     echo "tg_rust_enable=$(nvram get tg_rust_enable 2>/dev/null)"
     echo "tg_rust_fail_closed=$(nvram get tg_rust_fail_closed 2>/dev/null)"
+    echo "tg_rust_cf_disable_tls=$(nvram get tg_rust_cf_disable_tls 2>/dev/null)"
     if pid_alive; then
+        echo "Cloudflare WebSocket TLS disabled: $(cat "$CF_TLS_STATE" 2>/dev/null || echo unknown)"
         echo "Rust proxy: running (PID $(cat "$PID"))"
     else
         echo "Rust proxy: stopped"
