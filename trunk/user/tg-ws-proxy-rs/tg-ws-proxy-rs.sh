@@ -89,7 +89,7 @@ start_proxy() {
     "$BIN" --transparent --port "$PORT" \
         --transparent-interface "$LAN_IF" --transparent-mark "$MARK" \
         --transparent-external-firewall --default-domains \
-        --pinned-upstream cfproxy --pinned-media-upstream cfproxy \
+        --dc-ip 2:149.154.167.220 --dc-ip 4:149.154.167.220 \
         --outbound-mark "$OUT_MARK" --no-outbound-proxy \
         --max-connections 64 --quiet \
         </dev/null >/dev/null 2>&1 &
@@ -586,13 +586,13 @@ apply_all() {
 enable_service() {
     nvram set tg_rust_enable=1
     nvram commit
-    /sbin/restart_firewall
+    /sbin/restart_nat_modules
 }
 
 disable_service() {
     nvram set tg_rust_enable=0
     nvram commit
-    /sbin/restart_firewall
+    /sbin/restart_nat_modules
 }
 
 check_upstream() {
@@ -600,7 +600,7 @@ check_upstream() {
     "$BIN" --transparent --port "$PORT" \
         --transparent-interface "$LAN_IF" --transparent-mark "$MARK" \
         --transparent-external-firewall --default-domains \
-        --pinned-upstream cfproxy --pinned-media-upstream cfproxy \
+        --dc-ip 2:149.154.167.220 --dc-ip 4:149.154.167.220 \
         --outbound-mark "$OUT_MARK" --no-outbound-proxy --check
 }
 
