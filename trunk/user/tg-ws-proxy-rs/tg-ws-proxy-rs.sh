@@ -89,7 +89,7 @@ start_proxy() {
     "$BIN" --transparent --port "$PORT" \
         --transparent-interface "$LAN_IF" --transparent-mark "$MARK" \
         --transparent-external-firewall --default-domains \
-        --pinned-upstream cfproxy --pinned-media-upstream cfproxy \
+        --dc-ip 2:149.154.167.220 --dc-ip 4:149.154.167.220 \
         --outbound-mark "$OUT_MARK" --no-outbound-proxy \
         --max-connections 64 --quiet \
         </dev/null >/dev/null 2>&1 &
@@ -600,7 +600,7 @@ check_upstream() {
     "$BIN" --transparent --port "$PORT" \
         --transparent-interface "$LAN_IF" --transparent-mark "$MARK" \
         --transparent-external-firewall --default-domains \
-        --pinned-upstream cfproxy --pinned-media-upstream cfproxy \
+        --dc-ip 2:149.154.167.220 --dc-ip 4:149.154.167.220 \
         --outbound-mark "$OUT_MARK" --no-outbound-proxy --check
 }
 
