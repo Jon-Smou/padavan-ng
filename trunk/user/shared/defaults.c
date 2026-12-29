@@ -637,6 +637,8 @@ struct nvram_pair router_defaults[] = {
 	{ "stubby_round_robin", "1" },
 	{ "stubby_mode", "1" },
 #endif
+/* Telegram Rust proxy is opt-in; explicit OFF after factory reset. */
+	{ "tg_rust_enable", "0" },
 #if defined (APP_ZAPRET)
 	{ "zapret_enable", "0" },
 	{ "zapret_iface", "" },

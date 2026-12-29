@@ -1,140 +1,4 @@
-/*
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License as
- * published by the Free Software Foundation; either version 2 of
- * the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place, Suite 330, Boston,
- * MA 02111-1307 USA
- */
-
-#include <stdio.h>
-#include <stdlib.h>
-#include <sys/types.h>
-
-#include <notify_rc.h>
-#include <ralink_boards.h>
-
-#include "common.h"
-
-	struct variable variables_Language[] = {
-			{"preferred_lang", "", NULL, FALSE},
-			{0,0,0,0}
-		};
-
-	struct variable variables_Storage_UserList[] = {
-			{"acc_username", "41", NULL, FALSE},
-			{"acc_password", "38", NULL, FALSE},
-			{0,0,0,0}
-		};
-
-	struct variable variables_IPConnection_VSList[] = {
-			{"vts_port_x", "12", NULL, FALSE},
-			{"vts_ipaddr_x", "16", NULL, FALSE},
-			{"vts_lport_x", "7", NULL, FALSE},
-			{"vts_proto_x", "8", NULL, FALSE},
-			{"vts_protono_x", "12", NULL, FALSE},
-			{"vts_srcip_x", "16", NULL, FALSE},
-			{"vts_desc_x", "20", NULL, FALSE},
-			{0,0,0,0}
-		};
-
-	struct variable variables_FirewallConfig_LWFilterList[] = {
-			{"filter_lw_srcip_x", "16", NULL, FALSE},
-			{"filter_lw_srcport_x", "12", NULL, FALSE},
-			{"filter_lw_dstip_x", "16", NULL, FALSE},
-			{"filter_lw_dstport_x", "12", NULL, FALSE},
-			{"filter_lw_proto_x", "8", NULL, FALSE},
-			{"filter_lw_protono_x", "12", NULL, FALSE},
-			{0,0,0,0}
-		};
-
-	struct variable variables_FirewallConfig_UrlList[] = {
-			{"url_keyword_x", "36", NULL, EVM_RESTART_FIREWALL},
-			{0,0,0,0}
-		};
-
-	struct variable variables_FirewallConfig_MFList[] = {
-			{"macfilter_list_x", "20", NULL, FALSE},
-			{"macfilter_time_x", "10", NULL, FALSE},
-			{"macfilter_date_x", "10", NULL, FALSE},
-			{0,0,0,0}
-		};
-
-	struct variable variables_RouterConfig_GWStatic[] = {
-			{"sr_ipaddr_x", "17", NULL, FALSE},
-			{"sr_netmask_x", "17", NULL, FALSE},
-			{"sr_gateway_x", "17", NULL, FALSE},
-			{"sr_matric_x", "5", NULL, FALSE},
-			{"sr_if_x", "3", NULL, FALSE},
-			{0,0,0,0}
-		};
-
-	struct variable variables_LANHostConfig_ManualDHCPList[] = {
-			{"dhcp_staticmac_x", "14", NULL, FALSE},
-			{"dhcp_staticip_x", "17", NULL, FALSE},
-			{"dhcp_staticname_x", "24", NULL, FALSE},
-			{0,0,0,0}
-		};
-
-	struct variable variables_LANHostConfig_VPNSACLList[] = {
-			{"vpns_user_x", "32", NULL, FALSE},
-			{"vpns_pass_x", "44", NULL, FALSE},
-			{"vpns_addr_x", "3", NULL, FALSE},
-			{"vpns_rnet_x", "20", NULL, FALSE},
-			{"vpns_rmsk_x", "20", NULL, FALSE},
-#if defined(APP_WIREGUARD)
-			{"vpns_public_x", "44", NULL, FALSE},
-#endif
-			{0,0,0,0}
-		};
-
-#if BOARD_HAS_5G_RADIO
-	struct variable variables_DeviceSecurity11a_ACLList[] = {
-			{"wl_maclist_x", "32", NULL, FALSE},
-			{"wl_macdesc_x", "48", NULL, FALSE},
-			{0,0,0,0}
-		};
-#endif
-
-	struct variable variables_DeviceSecurity11b_rt_ACLList[] = {
-			{"rt_maclist_x", "32", NULL, FALSE},
-			{"rt_macdesc_x", "48", NULL, FALSE},
-			{0,0,0,0}
-		};
-
-#if BOARD_HAS_5G_RADIO
-	struct variable variables_WLANConfig11a_RBRList[] = {
-			{"wl_wdslist_x", "12", NULL, EVM_RESTART_WIFI5},
-			{0,0,0,0}
-		};
-#endif
-
-	struct variable variables_WLANConfig11b_rt_RBRList[] = {
-			{"rt_wdslist_x", "12", NULL, EVM_RESTART_WIFI2},
-			{0,0,0,0}
-		};
-
-	struct variable variables_General[] = {
-			{"nvram_manual", "", NULL, FALSE},
-			{"rstats_stored", "", NULL, FALSE},
-			{"stime_stored", "", NULL, FALSE},
-#if defined (USE_NAND_FLASH)
-			{"mtd_rwfs_mount", "", NULL, FALSE},
-#endif
-			{"http_username", "", NULL, EVM_RESTART_CROND|EVM_BLOCK_UNSAFE},
-			{"http_passwd", "", NULL, EVM_BLOCK_UNSAFE},
-			{"modem_rule", "", NULL, EVM_RESTART_MODEM},
-			{"modem_type", "", NULL, EVM_RESTART_MODEM},
-			{"modem_country", "", NULL, EVM_RESTART_MODEM},
-			{"modem_isp", "", NULL, EVM_RESTART_MODEM},
+[... earlier output omitted: 137 lines, 4144 characters dropped from the start ...]
 			{"modem_apn", "", NULL, EVM_RESTART_MODEM},
 			{"modem_dialnum", "", NULL, EVM_RESTART_MODEM},
 			{"modem_user", "", NULL, EVM_RESTART_MODEM},
@@ -554,8 +418,10 @@
 			{"stubby_round_robin", "", NULL, EVM_RESTART_STUBBY},
 			{"stubby_mode", "", NULL, EVM_RESTART_STUBBY|EVM_RESTART_DHCPD},
 #endif
+/* Telegram Rust proxy has its own page and must restart the firewall (which
+			   reloads HW-NAT and applies TPROXY) even when Zapret/NFQWS2 is disabled. */
+			{"tg_rust_enable", "", NULL, EVM_RESTART_FIREWALL},
 #if defined(APP_ZAPRET)
-			{"tg_rust_enable", "", NULL, EVM_RESTART_ZAPRET},
 			{"zapret_enable", "", NULL, EVM_RESTART_ZAPRET},
 			{"zapret_iface", "", NULL, EVM_RESTART_ZAPRET},
 			{"zapret_mode", "", NULL, EVM_RESTART_ZAPRET},
