@@ -8,7 +8,6 @@ export PATH
 BIN=/usr/sbin/tg-ws-proxy-rs
 PID=/var/run/tg-ws-proxy-rs.pid
 WATCHDOG_PID=/var/run/tg-ws-proxy-rs.watchdog.pid
-CF_TLS_STATE=/var/run/tg-ws-proxy-rs.cf-disable-tls
 PORT=15000
 LAN_IF=br0
 MARK=0x01000000
@@ -51,20 +50,6 @@ enabled() {
         *)
             # Initialize the persistent setting on first boot; safe default is OFF.
             nvram set tg_rust_enable=0
-            nvram commit
-            return 1
-            ;;
-    esac
-}
-
-cf_disable_tls_enabled() {
-    value="$(nvram get tg_rust_cf_disable_tls 2>/dev/null)"
-    case "$value" in
-        1) return 0 ;;
-        0) return 1 ;;
-        *)
-            # TLS remains enabled unless the user explicitly opts into plaintext WS.
-            nvram set tg_rust_cf_disable_tls=0
             nvram commit
             return 1
             ;;
@@ -168,7 +153,11 @@ start_log_follower() {
     else
         return 0
     fi
-    command -v tail >/dev/null 2>&1 || return 0
+    if [ -x /usr/bin/tail ] || [ -x /bin/tail ] || type tail >/dev/null 2>&1; then
+        :
+    else
+        return 0
+    fi
     log_follower_alive && return 0
     rm -f "$LOG_FOLLOW_PID"
     "$0" logfollow </dev/null >/dev/null 2>&1 &
@@ -184,24 +173,16 @@ start_proxy() {
     fi
     rm -f "$PID"
     : > "$DAEMON_LOG"
-    CF_TLS_ARGS=""
-    if cf_disable_tls_enabled; then
-        CF_TLS_ARGS="--cf-disable-tls"
-    fi
-    # Intentional word splitting: CF_TLS_ARGS is either empty or one fixed CLI flag.
-    # Pin only cfproxy: direct Telegram DC TCP/WS is blocked on this network.
-    if cf_disable_tls_enabled; then
-        log "starting Rust proxy (cf_disable_tls=1, pinned cfproxy only)"
-    else
-        log "starting Rust proxy (cf_disable_tls=0, pinned cfproxy only)"
-    fi
+    # Pin cfproxy with plaintext WebSocket (TCP/80, MTProto remains encrypted inside):
+    # direct Telegram DC TCP/WS and TLS-wrapped Cloudflare WS are blocked in RU.
+    log "starting Rust proxy (pinned cfproxy, plaintext ws://)"
     "$BIN" --transparent --port "$PORT" \
         --transparent-interface "$LAN_IF" --transparent-mark "$MARK" \
         --transparent-external-firewall --default-domains \
         --pinned-upstream cfproxy --pinned-media-upstream cfproxy \
         --dc-ip 2:149.154.167.220 --dc-ip 4:149.154.167.220 \
         --outbound-mark "$OUT_MARK" --no-outbound-proxy \
-        $CF_TLS_ARGS --max-connections 64 \
+        --cf-disable-tls --max-connections 64 \
         </dev/null >>"$DAEMON_LOG" 2>&1 &
     # No pipe here: $! is the daemon itself, so PID tracking stays exact.
     p=$!
@@ -216,11 +197,6 @@ start_proxy() {
             log "Rust proxy output: $(tail -n 5 "$DAEMON_LOG" 2>/dev/null | tr '\n' ' ')"
         fi
         return 1
-    fi
-    if cf_disable_tls_enabled; then
-        echo 1 > "$CF_TLS_STATE"
-    else
-        echo 0 > "$CF_TLS_STATE"
     fi
     return 0
 }
@@ -628,8 +604,7 @@ stop_all() {
     remove_drop6
     remove_routes
     remove_sets
-    rm -f "$CF_TLS_STATE"
-}
+    }
 
 # Tear down transparent interception after a failed apply. Fail-closed mode
 # keeps its drop guards so Telegram stays blocked instead of leaking direct.
@@ -651,26 +626,13 @@ abort_interception() {
 
 apply_all() {
     apply_status=0
-    log "apply: tg_rust_enable=$(nvram get tg_rust_enable 2>/dev/null) fail_closed=$(nvram get tg_rust_fail_closed 2>/dev/null) cf_disable_tls=$(nvram get tg_rust_cf_disable_tls 2>/dev/null)"
+    log "apply: tg_rust_enable=$(nvram get tg_rust_enable 2>/dev/null)"
     if ! enabled; then
         log "apply: proxy disabled, stopping"
         stop_all
         return 0
     fi
     log "apply: enabling transparent Telegram proxy"
-
-    # A TLS-mode change requires a daemon restart. Stop the watchdog first so
-    # it cannot mistake the intentional restart for a crash and remove TPROXY.
-    if pid_alive; then
-        desired_tls=0
-        if cf_disable_tls_enabled; then desired_tls=1; fi
-        running_tls="$(cat "$CF_TLS_STATE" 2>/dev/null || echo unknown)"
-        if [ "$running_tls" != "$desired_tls" ]; then
-            stop_watchdog
-            stop_proxy
-            log "restarting Rust proxy for Cloudflare WebSocket TLS mode change (cf_disable_tls=$desired_tls)"
-        fi
-    fi
 
     # Load the kernel TPROXY target explicitly; this legacy kernel does not
     # reliably autoload xt_TPROXY from the iptables extension.
@@ -798,10 +760,6 @@ disable_service() {
 
 check_upstream() {
     [ -x "$BIN" ] || { echo "Rust binary is missing"; return 1; }
-    CF_TLS_ARGS=""
-    if cf_disable_tls_enabled; then
-        CF_TLS_ARGS="--cf-disable-tls"
-    fi
     # Use the same pinned upstream selection as start_proxy so the diagnostic
     # checks the path the running service actually uses.
     "$BIN" --transparent --port "$PORT" \
@@ -809,15 +767,13 @@ check_upstream() {
         --transparent-external-firewall --default-domains \
         --pinned-upstream cfproxy --pinned-media-upstream cfproxy \
         --dc-ip 2:149.154.167.220 --dc-ip 4:149.154.167.220 \
-        --outbound-mark "$OUT_MARK" --no-outbound-proxy $CF_TLS_ARGS --check
+        --outbound-mark "$OUT_MARK" --no-outbound-proxy --cf-disable-tls --check
 }
 
 status() {
     echo "tg_rust_enable=$(nvram get tg_rust_enable 2>/dev/null)"
-    echo "tg_rust_fail_closed=$(nvram get tg_rust_fail_closed 2>/dev/null)"
-    echo "tg_rust_cf_disable_tls=$(nvram get tg_rust_cf_disable_tls 2>/dev/null)"
+    echo "Cloudflare WebSocket mode: plaintext ws:// (port 80)"
     if pid_alive; then
-        echo "Cloudflare WebSocket TLS disabled: $(cat "$CF_TLS_STATE" 2>/dev/null || echo unknown)"
         echo "Rust proxy: running (PID $(cat "$PID"))"
     else
         echo "Rust proxy: stopped"
