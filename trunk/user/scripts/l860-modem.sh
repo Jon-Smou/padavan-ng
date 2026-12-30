@@ -40,7 +40,7 @@ run_at() {
 	local port="$1"
 	local cmd="$2"
 	local tmo="${3:-5}"
-	ATCMD="$cmd" timeout -t "$tmo" "$COMGT" -d "$port" -s "$AT_SCR" 2>/dev/null | tr -d '\r'
+	ATCMD="$cmd" timeout "$tmo" "$COMGT" -d "$port" -s "$AT_SCR" 2>/dev/null | tr -d '\r'
 }
 
 probe_port() {

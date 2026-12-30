@@ -308,7 +308,7 @@ PORT=""
 for p in /dev/ttyACM2 /dev/ttyACM0 /dev/ttyACM1 /dev/ttyACM3 /dev/ttyACM4; do
 	[ -c "$p" ] || continue
 	[ "$p" = "$DIAL_PORT" ] && continue
-	if ATCMD="AT" timeout -t 1 "$COMGT" -d "$p" -s "$AT_SCR" 2>/dev/null | grep -q "OK"; then
+	if ATCMD="AT" timeout 1 "$COMGT" -d "$p" -s "$AT_SCR" 2>/dev/null | grep -q "OK"; then
 		PORT="$p"
 		break
 	fi
@@ -332,7 +332,7 @@ if [ -z "$PORT" ]; then
 	exit 0
 fi
 
-RAW=$(timeout -t 4 "$COMGT" -d "$PORT" -s "$METRICS_SCR" 2>/dev/null)
+RAW=$(timeout 4 "$COMGT" -d "$PORT" -s "$METRICS_SCR" 2>/dev/null)
 if [ -z "$RAW" ]; then
 	echo "{\"ok\":false,\"status\":\"no_response\",\"port\":\"$PORT\",\"ifname\":\"$IFNAME\",\"error\":\"No AT response from $PORT\"}"
 	exit 0
