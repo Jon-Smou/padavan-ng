@@ -283,7 +283,7 @@ get_modem_devnum(void)
 
 	/* check modem enabled and ready */
 	if (nvram_get_int("modem_rule") > 0) {
-		if (nvram_get_int("modem_type") == 3) {
+		if (nvram_get_int("modem_type") == 3 || nvram_get_int("modem_type") == 4) {
 			if (!is_ready_modem_ndis(&modem_devnum))
 				modem_devnum = 0;
 		} else {
@@ -614,7 +614,8 @@ reload_modem_modules(int modem_type, int reload)
 	ret |= module_smart_unload("option", 1);
 	ret |= module_smart_unload("sierra", 1);
 	ret |= module_smart_unload("qcserial", 1);
-	ret |= module_smart_unload("cdc_acm", 1);
+	if (modem_type != 4)
+		ret |= module_smart_unload("cdc_acm", 1);
 	if (modem_type == 3) {
 		if (ret)
 			sleep(1);
@@ -625,6 +626,11 @@ reload_modem_modules(int modem_type, int reload)
 		module_smart_load("huawei_cdc_ncm", NULL);
 		module_smart_load("cdc_mbim", NULL);
 		module_smart_load("sierra_net", NULL);
+	} else if (modem_type == 4) {
+		if (ret)
+			sleep(1);
+		module_smart_load("cdc_ncm", "prefer_mbim=0");
+		module_smart_load("cdc_acm", NULL);
 	} else {
 		ret |= module_smart_unload("sierra_net", 1);
 		ret |= module_smart_unload("cdc_mbim", 1);
@@ -691,7 +697,7 @@ safe_remove_usb_modem(void)
 	doSystem("killall %s %s", "-q", "usb_modeswitch");
 	doSystem("killall %s %s", "-q", "eject");
 
-	if (nvram_get_int("modem_type") == 3)
+	if (nvram_get_int("modem_type") == 3 || nvram_get_int("modem_type") == 4)
 	{
 		char* svcs[] = { "udhcpc", NULL };
 		
@@ -744,18 +750,78 @@ launch_wan_modem_ras(int unit)
 	return 1;
 }
 
+static int
+l860_read_wan_state(char *ip, size_t ip_sz, char *dns_buf, size_t dns_sz)
+{
+	FILE *fp;
+	char line[128], dns1[32] = {0}, dns2[32] = {0};
+
+	ip[0] = 0;
+	dns_buf[0] = 0;
+
+	fp = fopen("/tmp/l860_wan_state", "r");
+	if (!fp)
+		return 0;
+
+	while (fgets(line, sizeof(line), fp)) {
+		char *nl = strpbrk(line, "\r\n");
+		if (nl)
+			*nl = 0;
+		if (strncmp(line, "IP=", 3) == 0)
+			snprintf(ip, ip_sz, "%s", line + 3);
+		else if (strncmp(line, "DNS1=", 5) == 0)
+			snprintf(dns1, sizeof(dns1), "%s", line + 5);
+		else if (strncmp(line, "DNS2=", 5) == 0)
+			snprintf(dns2, sizeof(dns2), "%s", line + 5);
+	}
+	fclose(fp);
+
+	if (dns1[0] && dns2[0])
+		snprintf(dns_buf, dns_sz, "%s %s", dns1, dns2);
+	else if (dns1[0])
+		snprintf(dns_buf, dns_sz, "%s", dns1);
+	else if (dns2[0])
+		snprintf(dns_buf, dns_sz, "%s", dns2);
+
+	return (is_valid_ipv4(ip)) ? 1 : 0;
+}
+
 int
 launch_wan_usbnet(int unit)
 {
 	int modem_devnum = 0;
+	int modem_type = nvram_get_int("modem_type");
 	char ndis_ifname[16] = {0};
 
 	if (get_modem_ndis_ifname(ndis_ifname, &modem_devnum) && is_interface_exist(ndis_ifname)) {
 		int ndis_mtu = nvram_safe_get_int("modem_mtu", 1500, 1000, 1500);
 		
 		check_upnp_wanif_changed(ndis_ifname);
-		set_wan_unit_value(unit, "proto_t", "NDIS Modem");
 		set_wan_unit_value(unit, "ifname_t", ndis_ifname);
+
+		if (modem_type == 4) {
+			char ip[32] = {0}, dns_buf[80] = {0};
+			
+			set_wan_unit_value(unit, "proto_t", "L860-GL (XMM7560)");
+			doSystem("ifconfig %s mtu %d -arp up %s", ndis_ifname, ndis_mtu, "0.0.0.0");
+			start_firewall_ex();
+			
+			if (doSystem("/usr/sbin/l860-modem.sh connect %s %d", ndis_ifname, unit) == 0 &&
+			    l860_read_wan_state(ip, sizeof(ip), dns_buf, sizeof(dns_buf))) {
+				doSystem("ifconfig %s %s netmask 255.255.255.255 -arp up", ndis_ifname, ip);
+				set_wan_unit_value(unit, "ipaddr", ip);
+				set_wan_unit_value(unit, "netmask", "255.255.255.255");
+				set_wan_unit_value(unit, "gateway", ip);
+				set_wan_unit_value(unit, "dns", dns_buf);
+				wan_up(ndis_ifname, unit, 0);
+				doSystem("route add default dev %s 2>/dev/null", ndis_ifname);
+				return 0;
+			}
+			logmessage(LOGNAME, "L860-GL (XMM7560) failed to bring up %s", ndis_ifname);
+			return -1;
+		}
+		
+		set_wan_unit_value(unit, "proto_t", "NDIS Modem");
 		
 		/* bring up NDIS interface */
 		doSystem("ifconfig %s mtu %d up %s", ndis_ifname, ndis_mtu, "0.0.0.0");
@@ -782,7 +848,10 @@ stop_wan_usbnet(void)
 	char ndis_ifname[16] = {0};
 
 	if (get_modem_ndis_ifname(ndis_ifname, &modem_devnum)) {
-		ndis_control_network(ndis_ifname, modem_devnum, 0);
+		if (nvram_get_int("modem_type") == 4)
+			doSystem("/usr/sbin/l860-modem.sh disconnect %s", ndis_ifname);
+		else
+			ndis_control_network(ndis_ifname, modem_devnum, 0);
 		if (is_interface_exist(ndis_ifname))
 			ifconfig(ndis_ifname, 0, "0.0.0.0", NULL);
 	}

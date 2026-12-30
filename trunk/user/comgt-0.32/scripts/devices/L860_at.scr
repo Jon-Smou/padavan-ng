@@ -1,0 +1,22 @@
+opengt
+ set com 115200n81
+ set comecho off
+ set senddelay 0.02
+ waitquiet 0.2 0.1
+ let $c=$env("ATCMD")
+ send $c+"^m"
+ let i=0
+:loop
+ get 0.4 "^m" $s
+ let l=len($s)
+ if l = 0 goto next
+ print $s,"\n"
+ if $s = "OK" goto done
+ if $s = "ERROR" goto done
+ if $left($s,10) = "+CME ERROR" goto done
+ if $left($s,10) = "+CMS ERROR" goto done
+:next
+ inc i
+ if i < 12 goto loop
+:done
+ exit 0
