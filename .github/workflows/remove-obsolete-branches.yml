@@ -1,0 +1,84 @@
+name: Remove obsolete firmware branches
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    if: github.repository == 'Jon-Smou/padavan-ng' && github.ref == 'refs/heads/master'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          sparse-checkout: .github/workflows
+      - name: Delete reviewed obsolete branches
+        run: |
+          python3 - <<'PY'
+          import os, subprocess, json, urllib.request
+          
+          repo="Jon-Smou/padavan-ng"
+          assert os.environ["GITHUB_REPOSITORY"] == repo
+          assert os.environ["GITHUB_REF"] == "refs/heads/master"
+          keep=["master", "feature/archer-c5-v4-golden-l860gl", "feature/keenetic-4g3-golden-l860gl"]
+          remove={
+            "refs/heads/experiment/archer-c5-v4-tg-rust": "635ebfdaa6d16ae15d2b9d65f72fa275e0aaa01a",
+            "refs/heads/experiment/archer-c5-v4-tg-rust-cf-plaintext-toggle": "362a42c51a7db9db97bfafbac3c6fc915e5f7704",
+            "refs/heads/experiment/archer-c5-v4-tg-rust-direct-fallback": "088cbbb7087b1fed8df357845ec6b79280d71fb2",
+            "refs/heads/experiment/archer-c5-v4-tg-rust-hwnat-notify": "0b25155be0f4536b882a77c00b14cfffb42a43ef",
+            "refs/heads/experiment/archer-c5-v4-tg-rust-v2": "df336e8471e431a9de89fb71de23af2a1d042b0c",
+            "refs/heads/feature/archer-c5-v4-russia-doh-dot": "b5fc54d1f9fbdd63a297136aaf3dd8a4c3caf133",
+            "refs/heads/feature/keenetic-4g3-golden": "a02d0c1b90932a45e3fef4d88371748a2b2087e6",
+            "refs/heads/feature/keenetic-4g3-jon-smou-russia": "80a719ff28f7fc651cee23d68d4380f49385a321",
+            "refs/heads/feature/keenetic-start-final": "7c0d584697827c404e2a7e4dbb2633f1576a5835",
+            "refs/heads/feature/keenetic-start-jon-smou": "a1004d9be44d1b663ba3116f5ca52120b2f40300",
+            "refs/heads/feature/keenetic-start-jon-smou-logo-fix": "aed7105bda0cf8f2c0d3b897b931ab1bddf913f6",
+            "refs/heads/fix/tg-ws-proxy-logging-and-checks": "70423f350117fdaab131e06f694e07d03375a30a"
+          }
+          protected=["refs/heads/"+b for b in keep]
+          assert not set(protected)&set(remove)
+          
+          def git(*args):
+           return subprocess.check_output(["git",*args],text=True)
+          
+          def refs():
+           out={}
+           for line in git("ls-remote","--heads","origin").splitlines():
+            sha,ref=line.split()
+            out[ref]=sha
+           return out
+          
+          current=refs()
+          for ref in protected:
+           if ref not in current:
+            raise SystemExit("Protected branch missing: "+ref)
+          for ref,sha in remove.items():
+           if ref in current and current[ref]!=sha:
+            raise SystemExit("Branch changed since inspection: "+ref)
+          
+          if repo.endswith("/padavan-ng-builder"):
+           with open(".github/workflows/watch-upstream.yml") as f:
+            watcher=f.read()
+           for ref in remove:
+            name=ref[len("refs/heads/"):]
+            if name in watcher and not any(name in p for p in protected):
+             raise SystemExit("Watcher still references "+ref)
+          
+          todo={ref:sha for ref,sha in remove.items() if ref in current}
+          if todo:
+           args=["git","push","--atomic"]
+           for ref,sha in todo.items():
+            args.append("--force-with-lease="+ref+":"+sha)
+           args.append("origin")
+           args += [":"+ref for ref in todo]
+           subprocess.run(args,check=True)
+           for ref in todo:
+            print("Deleted",ref,todo[ref])
+          
+          final=refs()
+          print("Remaining branches:")
+          for ref,sha in sorted(final.items()):
+           print(ref,sha)
+          if set(final)!=set(protected):
+           raise SystemExit("Unexpected remaining branches")
+          PY
