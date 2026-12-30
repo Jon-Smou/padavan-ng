@@ -91,6 +91,18 @@ function switch_modem_type(){
 		$("hint_pin").innerHTML  = "* QMI only";
 		$("hint_cmd").innerHTML  = "* NCM only";
 	}
+	else if (mtype == "4") {
+		$("row_modem_dial").style.display = "none";
+		$("row_modem_apn").style.display = "";
+		$("row_modem_nets").style.display = "none";
+		
+		$("hint_user").innerHTML = "* optional";
+		$("hint_pass").innerHTML = "* optional";
+		$("hint_node").innerHTML = "* Auto (ttyACM*)";
+		$("hint_nets").innerHTML = "";
+		$("hint_pin").innerHTML  = "* optional";
+		$("hint_cmd").innerHTML  = "* optional";
+	}
 	else {
 		$("row_modem_dial").style.display = "";
 		$("row_modem_nets").style.display = "none";
@@ -134,7 +146,7 @@ function gen_list(){
 
 	gen_isp_list();
 
-	if (mtype != "3"){
+	if (mtype != "3" && mtype != "4"){
 		var sp_idx = 0;
 		var sp_len = 0;
 		var ar_len = protolist.length;
@@ -343,6 +355,7 @@ function done_validating(action){
                                                     <option value="1" <% nvram_match_x("", "modem_type", "1", "selected"); %>>RAS: CDMA2000 (EVDO)</option>
                                                     <option value="2" <% nvram_match_x("", "modem_type", "2", "selected"); %>>RAS: TD-SCDMA</option>
                                                     <option value="3" <% nvram_match_x("", "modem_type", "3", "selected"); %>>NDIS: LTE and other</option>
+                                                    <option value="4" <% nvram_match_x("", "modem_type", "4", "selected"); %>>L860-GL (XMM7560)</option>
                                                 </select>
                                             </td>
                                         </tr>

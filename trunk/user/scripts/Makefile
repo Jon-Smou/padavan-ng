@@ -9,6 +9,9 @@ romfs:
 	$(ROMFSINST) /sbin/dev_init.sh
 	$(ROMFSINST) /sbin/reset_ss.sh
 	$(ROMFSINST) /sbin/mtd_storage.sh
+	$(ROMFSINST) /usr/sbin/l860-modem.sh
+	$(ROMFSINST) /usr/sbin/l860-metrics.sh
+	chmod 755 $(INSTALLDIR)/usr/sbin/l860-modem.sh $(INSTALLDIR)/usr/sbin/l860-metrics.sh
 ifeq ($(STORAGE_ENABLED),y)
 	$(ROMFSINST) /sbin/automount.sh
 endif

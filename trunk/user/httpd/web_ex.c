@@ -1583,7 +1583,7 @@ wanlink_hook(int eid, webs_t wp, int argc, char **argv)
 		if (get_usb_modem_wan(0)) {
 			if (nvram_get_int("modem_prio") == 2)
 				need_eth_link |= 1;
-			if (nvram_get_int("modem_type") == 3) {
+			if (nvram_get_int("modem_type") == 3 || nvram_get_int("modem_type") == 4) {
 				if (is_usbnet_interface(wan_ifname)) {
 					wan_ifstate = get_if_state(wan_ifname, addr4_wan);
 					if (wan_ifstate > 0) {
@@ -1598,7 +1598,7 @@ wanlink_hook(int eid, webs_t wp, int argc, char **argv)
 						wan_bytes_tx = get_ifstats_bytes_tx(wan_ifname);
 					}
 				}
-				strcpy(wan_desc, "USB Modem (NDIS/RNDIS)");
+				strcpy(wan_desc, (nvram_get_int("modem_type") == 4) ? "USB Modem (L860-GL)" : "USB Modem (NDIS/RNDIS)");
 			} else {
 				if (strncmp(wan_ifname, "ppp", 3) != 0)
 					wan_ifname = IFNAME_RAS;
@@ -3168,6 +3168,25 @@ static int ej_system_status_hook(int eid, webs_t wp, int argc, char **argv)
 	return 0;
 }
 
+static int ej_l860_metrics_hook(int eid, webs_t wp, int argc, char **argv)
+{
+	FILE *fp;
+	char buf[512];
+	int wrote = 0;
+
+	fp = popen("/usr/sbin/l860-metrics.sh", "r");
+	if (fp) {
+		while (fgets(buf, sizeof(buf), fp)) {
+			websWrite(wp, "%s", buf);
+			wrote = 1;
+		}
+		pclose(fp);
+	}
+	if (!wrote)
+		websWrite(wp, "{\"ok\":false,\"status\":\"error\",\"error\":\"metrics helper unavailable\"}");
+	return 0;
+}
+
 static int ej_dump_syslog_hook(int eid, webs_t wp, int argc, char **argv)
 {
 	int log_lines = 0;
@@ -4213,6 +4232,7 @@ struct ej_handler ej_handlers[] =
 	{ "nvram_dump", ej_dump},
 	{ "firmware_caps_hook", ej_firmware_caps_hook},
 	{ "json_system_status", ej_system_status_hook},
+	{ "json_l860_metrics", ej_l860_metrics_hook},
 
 	{ "netdev", ej_netdev},
 	{ "bandwidth", ej_bandwidth},

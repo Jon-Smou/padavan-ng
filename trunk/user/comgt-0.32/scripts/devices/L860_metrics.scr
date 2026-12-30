@@ -1,0 +1,53 @@
+opengt
+ set com 115200n81
+ set comecho off
+ set senddelay 0.01
+ waitquiet 0.15 0.05
+
+ send "ATE0^m"
+ waitfor 1 "OK","ERROR"
+
+ send "AT+CGMI^m"
+ gosub readresp
+ send "AT+CGMM^m"
+ gosub readresp
+ send "AT+GTPKGVER?^m"
+ gosub readresp
+ send "AT+COPS=3,0^m"
+ waitfor 1 "OK","ERROR"
+ send "AT+COPS?^m"
+ gosub readresp
+ send "AT+CEREG=2^m"
+ waitfor 1 "OK","ERROR"
+ send "AT+CEREG?^m"
+ gosub readresp
+ send "AT+XMCI=1^m"
+ gosub readresp
+ send "AT+XLEC?^m"
+ gosub readresp
+ send "AT+RSRP?^m"
+ gosub readresp
+ send "AT+RSRQ?^m"
+ gosub readresp
+ send "AT+CESQ^m"
+ gosub readresp
+ send "AT+CGPADDR=1^m"
+ gosub readresp
+ exit 0
+
+:readresp
+ let i=0
+:rloop
+ get 0.25 "^m^j" $s
+ let l=len($s)
+ if l = 0 goto rnext
+ print $s,"\n"
+ if $s = "OK" return
+ if $s = "ERROR" return
+ if l < 10 goto rnext
+ if $left($s,10) = "+CME ERROR" return
+ if $left($s,10) = "+CMS ERROR" return
+:rnext
+ inc i
+ if i < 12 goto rloop
+ return
