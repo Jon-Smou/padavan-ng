@@ -38,12 +38,13 @@ opengt
 :readresp
  let i=0
 :rloop
- get 0.25 "^m" $s
+ get 0.25 "^m^j" $s
  let l=len($s)
  if l = 0 goto rnext
  print $s,"\n"
  if $s = "OK" return
  if $s = "ERROR" return
+ if l < 10 goto rnext
  if $left($s,10) = "+CME ERROR" return
  if $left($s,10) = "+CMS ERROR" return
 :rnext
