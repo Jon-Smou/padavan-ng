@@ -17,23 +17,24 @@
 <script type="text/javascript" src="/general.js"></script>
 <script type="text/javascript" src="/popup.js"></script>
 <style type="text/css">
-.l860-grid { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
-.l860-card { flex: 1 1 140px; background: #f9f9f9; border: 1px solid #ddd; border-radius: 4px; padding: 10px 12px; }
-.l860-card-title { font-size: 11px; font-weight: bold; color: #666; text-transform: uppercase; letter-spacing: 0.4px; }
-.l860-card-val { font-size: 22px; font-weight: bold; margin: 4px 0 6px; color: #222; }
-.l860-card-unit { font-size: 12px; font-weight: normal; color: #666; margin-left: 3px; }
-.l860-bar-bg { width: 100%; height: 8px; background: #e5e5e5; border-radius: 4px; overflow: hidden; margin-bottom: 5px; }
-.l860-bar-fill { height: 100%; width: 0%; border-radius: 4px; transition: width 0.35s ease, background-color 0.35s ease; }
-.l860-badge { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: bold; color: #fff; }
-.q-excellent { background-color: #2e9e4f; }
-.q-good { background-color: #6ab04c; }
-.q-fair { background-color: #f0ad4e; }
-.q-poor { background-color: #d9534f; }
-.q-na { background-color: #999; }
-.l860-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; padding: 8px 10px; background: #f5f5f5; border: 1px solid #e0e0e0; border-radius: 4px; }
-.l860-status-pill { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; color: #fff; }
-.l860-ca-badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-weight: bold; background: #2f7ed8; color: #fff; font-size: 12px; margin-left: 6px; }
-.l860-muted { color: #777; font-size: 12px; }
+.l860-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.l860-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.l860-card:hover { border-color: #cbd5e1; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05); }
+.l860-card-title { font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em; }
+.l860-card-val { font-size: 24px; font-weight: 700; margin: 6px 0 8px; color: #1e293b; letter-spacing: -0.02em; }
+.l860-card-unit { font-size: 12px; font-weight: 500; color: #64748b; margin-left: 3px; }
+.l860-bar-bg { width: 100%; height: 7px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
+.l860-bar-fill { height: 100%; width: 0%; border-radius: 999px; transition: width 0.35s ease, background-color 0.35s ease; }
+.l860-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; }
+.q-excellent { background-color: #16a34a; }
+.q-good { background-color: #22c55e; }
+.q-fair { background-color: #f59e0b; }
+.q-poor { background-color: #ef4444; }
+.q-na { background-color: #94a3b8; }
+.l860-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; padding: 10px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; }
+.l860-status-pill { display: inline-flex; align-items: center; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fff; }
+.l860-ca-badge { display: inline-block; padding: 2px 9px; border-radius: 6px; font-weight: 600; background: #0097dc; color: #fff; font-size: 11.5px; margin-left: 8px; }
+.l860-muted { color: #64748b; font-size: 12px; }
 </style>
 <script>
 var $j = jQuery.noConflict();
