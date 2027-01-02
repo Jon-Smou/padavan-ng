@@ -1,3 +1,94 @@
+// KeeneticOS Theme helpers: responsive viewport + mobile sidebar drawer
+(function(){
+	if (document && document.head && !document.querySelector('meta[name="viewport"]')) {
+		var mv = document.createElement('meta');
+		mv.name = 'viewport';
+		mv.content = 'width=device-width, initial-scale=1.0';
+		document.head.appendChild(mv);
+	}
+})();
+var kn_product_id = '<% nvram_get_x("", "productid"); %>' || 'Archer C5 v4';
+function kn_toggle_drawer(force){
+	if (!document.body) return;
+	if (typeof force === 'boolean') {
+		document.body.classList.toggle('kn-drawer-open', force);
+	} else {
+		document.body.classList.toggle('kn-drawer-open');
+	}
+}
+function kn_inject_sidebar_brand(){
+	if (document.body && document.body.classList.contains('body_iframe')) return;
+	var topBanner = document.getElementById('TopBanner');
+	if (topBanner) {
+		var bannerRow = topBanner.closest ? topBanner.closest('.container-fluid') : null;
+		if (bannerRow) bannerRow.classList.add('kn-banner-wrap');
+	}
+	var mainMenuEl = document.getElementById('mainMenu');
+	var sidebarCol = mainMenuEl && mainMenuEl.closest ? mainMenuEl.closest('.span3') : null;
+	if (!sidebarCol) return;
+	sidebarCol.classList.add('kn-sidebar-col');
+	var row = sidebarCol.parentNode;
+	if (row) {
+		row.classList.add('kn-shell-row');
+		var contentCol = row.querySelector('.span9');
+		if (contentCol) contentCol.classList.add('kn-content-col');
+	}
+	if (document.getElementById('kn_brand_header')) return;
+	var brand = document.createElement('div');
+	brand.id = 'kn_brand_header';
+	brand.className = 'kn-brand-header';
+	brand.onclick = function(){ location.href = '/index.asp'; };
+	brand.innerHTML =
+		'<div class="kn-brand-icon">' +
+		'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+		'<path d="M5 12.55a11 11 0 0 1 14.08 0"></path>' +
+		'<path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>' +
+		'<circle cx="12" cy="19.5" r="1.2" fill="#ffffff" stroke="none"></circle>' +
+		'</svg></div>' +
+		'<div class="kn-brand-info">' +
+		'<span class="kn-brand-model">' + kn_product_id + '</span>' +
+		'<a class="kn-brand-ver" href="/Advanced_FirmwareUpgrade_Content.asp" onclick="event.stopPropagation();"><span id="firmver" class="time"></span></a>' +
+		'</div>';
+	sidebarCol.insertBefore(brand, sidebarCol.firstChild);
+
+	// Add subtle "Настройки" divider before #subMenu if not present
+	var subMenu = document.getElementById('subMenu');
+	if (subMenu && !document.getElementById('kn_sub_lbl')) {
+		var lbl = document.createElement('div');
+		lbl.id = 'kn_sub_lbl';
+		lbl.className = 'kn-sidebar-section-lbl';
+		lbl.textContent = '<#menu5#>';
+		subMenu.parentNode.insertBefore(lbl, subMenu);
+	}
+
+	// JonSmou brand + Russian flag, anchored at the bottom of the sidebar
+	if (!document.getElementById('kn_sidebar_brand')) {
+		var bf = document.createElement('div');
+		bf.id = 'kn_sidebar_brand';
+		bf.className = 'kn-sidebar-brand-footer';
+		bf.innerHTML =
+			'<svg class="kn-ru-flag" width="24" height="16" viewBox="0 0 24 16" aria-hidden="true">' +
+			'<defs><clipPath id="knRuFlagClip"><rect width="24" height="16" rx="3"></rect></clipPath></defs>' +
+			'<g clip-path="url(#knRuFlagClip)">' +
+			'<rect width="24" height="16" fill="#ffffff"></rect>' +
+			'<rect y="5.333" width="24" height="5.334" fill="#0039a6"></rect>' +
+			'<rect y="10.667" width="24" height="5.333" fill="#d52b1e"></rect>' +
+			'</g>' +
+			'<rect x="0.5" y="0.5" width="23" height="15" rx="2.5" fill="none" stroke="rgba(255,255,255,0.28)"></rect>' +
+			'</svg>' +
+			'<span class="kn-sidebar-brand-name">JonSmou</span>';
+		sidebarCol.appendChild(bf);
+	}
+
+	// Ensure backdrop exists for mobile drawer
+	if (!document.getElementById('kn_backdrop')) {
+		var bd = document.createElement('div');
+		bd.id = 'kn_backdrop';
+		bd.onclick = function(){ kn_toggle_drawer(false); };
+		document.body.appendChild(bd);
+	}
+}
+
 var sw_mode = '<% nvram_get_x("", "sw_mode"); %>';
 var wan_route_x = '<% nvram_get_x("", "wan_route_x"); %>';
 var wan_proto = '<% nvram_get_x("", "wan_proto"); %>';
@@ -247,11 +338,10 @@ var enabledBtnCommit = '<% nvram_match_x("","nvram_manual", "0", "display:none;"
 // L3 = The third Level of Menu
 function show_banner(L3){
 	var bc = '';
-	var style_2g = 'width:55px;';
-	var style_5g = 'width:55px;';
+	var style_2g = '';
+	var style_5g = '';
 	if (!support_5g_radio()) {
-		style_2g = 'width:114px;';
-		style_5g = 'width:21px;display:none;';
+		style_5g = 'display:none;';
 	}
 
 	// log panel
@@ -261,7 +351,7 @@ function show_banner(L3){
 		bc += '<table class="" style="margin-top: 0px; margin-bottom: 5px" width="100%" border="0">\n';
 		bc += '  <tr>\n';
 		bc += '    <td width="60%" style="text-align: left"><b><#General_x_SystemTime_itemname#>:</b><span class="alert alert-info" style="margin-left: 10px; padding-top: 4px; padding-bottom: 4px;" id="system_time_log_area"></span></td>\n';
-		bc += '    <td style="text-align: lift"><input type="hidden" id="scrATop" value=""></td>\n';
+		bc += '    <td style="text-align: left"><input type="hidden" id="scrATop" value=""></td>\n';
 		bc += '    <td style="text-align: right"><button type="button" id="clearlog_btn" class="btn btn-info" style="min-width: 170px;" onclick="clearlog();"><#CTL_clear#></button></td>\n';
 		bc += '  </tr>\n';
 		bc += '</table>\n';
@@ -269,7 +359,7 @@ function show_banner(L3){
 		bc += '</div>\n';
 	}
 
-	// for chang language
+	// for change language
 	bc +='<form method="post" name="titleForm" id="titleForm" action="/start_apply.htm" target="hidden_frame">\n';
 	bc +='<input type="hidden" name="current_page" value="">\n';
 	bc +='<input type="hidden" name="sid_list" value="LANGUAGE;">\n';
@@ -278,115 +368,60 @@ function show_banner(L3){
 	bc +='<input type="hidden" name="flag" value="">\n';
 	bc +='</form>\n';
 
-	// --->
-	bc += '<div class="container-fluid" style="padding-left: 0px; margin-left: -6px;">\n';
-	bc += '<div class="row-fluid">\n';
+	// KeeneticOS Top Header Bar
+	bc += '<div class="kn-topbar">\n';
 
-	// block system info
-	bc += '<div class="span6">\n';
-	bc += '<div class="well" style="margin-bottom: 0px; height: 109px; padding: 7px 6px 6px 6px;">\n';
-	bc += '<div class="row-fluid">\n';
+	// Left: hamburger (mobile) + model (mobile) + live system metrics
+	bc += '  <div class="kn-topbar-left">\n';
+	bc += '    <button type="button" id="kn_menu_toggle" class="kn-menu-btn" onclick="kn_toggle_drawer();" aria-label="Menu">';
+	bc += '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>';
+	bc += '</button>\n';
+	bc += '    <span class="kn-mobile-brand">' + kn_product_id + '</span>\n';
 
-	bc += '<div id="main_info">\n';
-	bc += '<table class="table table-condensed" width="100%" style="margin-bottom: 0px;">\n';
-	bc += '  <tr>\n';
-	bc += '    <td width="43%" style="border: 0 none;"><#SI_LoadAvg#></td>\n';
-	bc += '    <td style="border: 0 none; min-width: 115px;"><div id="la_info"> -- -- -- </div></td>\n';
-	bc += '  </tr>\n';
-	bc += '  <tr>\n';
-	bc += '    <td style="height: 20px;"><a class="adv_info" href="javascript:void(0)" onclick="click_info_cpu();"><#SI_LoadCPU#></a></td>\n';
-	bc += '    <td><span id="cpu_info"> -- % </span></td>\n';
-	bc += '  </tr>\n';
-	bc += '  <tr>\n';
-	bc += '    <td><a class="adv_info" href="javascript:void(0)" onclick="click_info_mem();"><#SI_FreeMem#></a></td>\n';
-	bc += '    <td><span id="mem_info"> -- MB / -- MB </span></td>\n';
-	bc += '  </tr>\n';
-	bc += '  <tr>\n';
-	bc += '    <td><#SI_Uptime#></td>\n';
-	bc += '    <td><span id="uptime_info">&nbsp;</span></td>\n';
-	bc += '  </tr>\n';
-	bc += '</table>\n';
-	bc += '</div>\n';
+	bc += '    <div id="main_info" class="kn-metrics">\n';
+	bc += '      <span class="kn-metric-pill"><a class="adv_info" href="javascript:void(0)" onclick="click_info_cpu();">CPU</a> <span id="cpu_info">-- %</span></span>\n';
+	bc += '      <span class="kn-metric-pill kn-metric-hide-sm"><a class="adv_info" href="javascript:void(0)" onclick="click_info_mem();">RAM</a> <span id="mem_info">-- / --</span></span>\n';
+	bc += '      <span class="kn-metric-pill kn-metric-hide-sm"><span class="kn-metric-lbl"><#SI_Uptime#></span> <span id="uptime_info">&nbsp;</span></span>\n';
+	bc += '      <span class="kn-metric-pill kn-metric-hide-sm"><span class="kn-metric-lbl">LA</span> <span id="la_info">--</span></span>\n';
+	bc += '    </div>\n';
 
-	bc += '<div id="cpu_usage" style="display: none;">\n';
-	bc += '<table class="table table-condensed" width="100%" style="margin-bottom: 0px;">\n';
-	bc += '  <tr>\n';
-	bc += '    <td width="43%" style="text-align:left; border: 0 none;"></td>\n';
-	bc += '    <td style="border: 0 none; text-align:right;"><a class="label" href="javascript:void(0)" onclick="hide_adv_info();">hide</a></td>\n';
-	bc += '  </tr>\n';
-	bc += '  <tr>\n';
-	bc += '    <td style="height: 20px;"></td>\n';
-	bc += '    <td></td>\n';
-	bc += '  </tr>\n';
-	bc += '  <tr>\n';
-	bc += '    <td></td>\n';
-	bc += '    <td></td>\n';
-	bc += '  </tr>\n';
-	bc += '  <tr>\n';
-	bc += '    <td></td>\n';
-	bc += '    <td></td>\n';
-	bc += '  </tr>\n';
-	bc += '</table>\n';
-	bc += '</div>\n';
+	// Expandable CPU/RAM detail popovers (preserves original Padavan DOM IDs)
+	bc += '    <div id="cpu_usage" class="kn-adv-popover" style="display: none;">\n';
+	bc += '      <table class="table table-condensed" width="100%">\n';
+	bc += '        <tr><td style="border:0 none;"></td><td style="border:0 none; text-align:right;"><a class="label label-info" href="javascript:void(0)" onclick="hide_adv_info();">✕</a></td></tr>\n';
+	bc += '        <tr><td></td><td></td></tr><tr><td></td><td></td></tr><tr><td></td><td></td></tr>\n';
+	bc += '      </table>\n';
+	bc += '    </div>\n';
 
-	bc += '<div id="mem_usage" style="display: none;">\n';
-	bc += '<table class="table table-condensed" width="100%" style="margin-bottom: 0px;">\n';
-	bc += '  <tr>\n';
-	bc += '    <td width="43%" style="text-align:left; border: 0 none;"></td>\n';
-	bc += '    <td style="border: 0 none; text-align:right;"><a class="label" href="javascript:void(0)" onclick="hide_adv_info();">hide</a></td>\n';
-	bc += '  </tr>\n';
-	bc += '  <tr>\n';
-	bc += '    <td style="height: 20px;"></td>\n';
-	bc += '    <td></td>\n';
-	bc += '  </tr>\n';
-	bc += '  <tr>\n';
-	bc += '    <td></td>\n';
-	bc += '    <td></td>\n';
-	bc += '  </tr>\n';
-	bc += '  <tr>\n';
-	bc += '    <td></td>\n';
-	bc += '    <td></td>\n';
-	bc += '  </tr>\n';
-	bc += '</table>\n';
-	bc += '</div>\n';
+	bc += '    <div id="mem_usage" class="kn-adv-popover" style="display: none;">\n';
+	bc += '      <table class="table table-condensed" width="100%">\n';
+	bc += '        <tr><td style="border:0 none;"></td><td style="border:0 none; text-align:right;"><a class="label label-info" href="javascript:void(0)" onclick="hide_adv_info();">✕</a></td></tr>\n';
+	bc += '        <tr><td></td><td></td></tr><tr><td></td><td></td></tr><tr><td></td><td></td></tr>\n';
+	bc += '      </table>\n';
+	bc += '    </div>\n';
+	bc += '  </div>\n';
+
+	// Right: Wi-Fi status pills + Commit / Logout / Reboot
+	bc += '  <div class="kn-topbar-right">\n';
+	bc += '    <div class="kn-wifi-group">\n';
+	bc += '      <span class="kn-wifi-lbl">Wi-Fi</span>\n';
+	bc += '      <input type="button" id="wifi2_b" class="btn btn-mini ' + enabled2Gclass + '" style="' + style_2g + '" value="2.4G" onclick="go_setting(2);">\n';
+	bc += '      <input type="button" id="wifi5_b" class="btn btn-mini ' + enabled5Gclass + '" style="' + style_5g + '" value="5G" onclick="go_setting(5);">\n';
+	bc += '      <input type="button" id="wifi2_b_g" style="display:none;" class="btn btn-mini ' + enabledGuest2Gclass + '" value="2.4G" onclick="go_wguest(2);">\n';
+	bc += '      <input type="button" id="wifi5_b_g" style="display:none;" class="btn btn-mini ' + enabledGuest5Gclass + '" value="5G" onclick="go_wguest(5);">\n';
+	bc += '    </div>\n';
+	bc += '    <div class="kn-topbar-actions">\n';
+	bc += '      <button type="button" id="commit_btn" class="btn" style="' + enabledBtnCommit + '" onclick="commit();"><i class="icon icon-fire"></i><span class="kn-btn-txt"><#CTL_Commit#></span></button>\n';
+	bc += '      <button type="button" id="reboto_btn" class="btn" title="<#BTN_REBOOT#>" onclick="reboot();"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg></button>\n';
+	bc += '      <button type="button" id="logout_btn" class="btn" onclick="logout();"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span class="kn-btn-txt"><#t1Logout#></span></button>\n';
+	bc += '    </div>\n';
+	bc += '  </div>\n';
 
 	bc += '</div>\n';
-	bc += '</div>\n';
-	bc += '</div>\n';
-
-	// block firmware version
-	bc += '<div class="span6">\n';
-	bc += '<div class="well" style="margin-bottom: 0px; height: 109px; padding: 5px 6px 8px 6px;">\n';
-	bc += '<div class="row-fluid">\n';
-	bc += '<table class="table table-condensed" style="margin-bottom: 0px">\n';
-	bc += '  <tr>\n';
-	bc += '    <td width="50%" style="border: 0 none;"><#menu5_1#>:</td>\n';
-	bc += '    <td style="border: 0 none; min-width: 115px;"><div class="form-inline"><input type="button" id="wifi2_b" class="btn btn-mini '+enabled2Gclass+'" style="'+style_2g+'" value="2.4GHz" onclick="go_setting(2);">&nbsp;<input type="button" id="wifi5_b" style="'+style_5g+'" class="btn btn-mini '+enabled5Gclass+'" value="5GHz" onclick="go_setting(5);"></div></td>\n';
-	bc += '  </tr>\n';
-	bc += '  <tr>\n';
-	bc += '    <td><#menu5_1_2#>:</td>\n';
-	bc += '    <td><div class="form-inline"><input type="button" id="wifi2_b_g" class="btn btn-mini '+enabledGuest2Gclass+'" style="'+style_2g+'" value="2.4GHz" onclick="go_wguest(2);">&nbsp;<input type="button" id="wifi5_b_g" style="'+style_5g+'" class="btn btn-mini '+enabledGuest5Gclass+'" value="5GHz" onclick="go_wguest(5);"></div></td>\n';
-	bc += '  </tr>\n';
-	bc += '  <tr>\n';
-	bc += '    <td><#General_x_FirmwareVersion_itemname#></td>\n';
-	bc += '    <td><a href="/Advanced_FirmwareUpgrade_Content.asp"><span id="firmver" class="time"></span></a></td>\n';
-	bc += '  </tr>\n';
-	bc += '  <tr>\n';
-	bc += '    <td><button type="button" id="commit_btn" class="btn btn-mini" style="width: 114px; height: 21px; outline:0; '+enabledBtnCommit+'" onclick="commit();"><i class="icon icon-fire"></i>&nbsp;<#CTL_Commit#></button></td>\n';
-	bc += '    <td><button type="button" id="logout_btn" class="btn btn-mini" style="width: 114px; height: 21px; outline:0;" onclick="logout();"><#t1Logout#></button> <button type="button" id="reboto_btn" class="btn btn-mini" style="height: 21px; outline:0;" title="<#BTN_REBOOT#>" onclick="reboot();"><i class="icon icon-off"></i></button></td>\n';
-	bc += '  </tr>\n';
-	bc += '</table>\n';
-	bc += '</div>\n';
-	bc += '</div>\n';
-	bc += '</div>\n';
-
-	bc += '</div>\n';
-	bc += '</div>\n';
-
-	bc +='</td></tr></table>\n';
 
 	$("TopBanner").innerHTML = bc;
 
+	kn_inject_sidebar_brand();
 	show_loading_obj();
 	show_top_status();
 }
@@ -559,7 +594,7 @@ function show_menu(L1, L2, L3){
 		if(menuL2_title[i] == "")
 			continue;
 		else if(L2 == i)
-			menu2_code += '<a href="javascript: void(0)" style="color: #005580; font-weight: bold"><i class="icon-minus"></i>&nbsp;&nbsp;'+menuL2_title[i]+'</a>\n';
+			menu2_code += '<a href="javascript: void(0)" class="kn-sub-active"><i class="icon-minus"></i>&nbsp;&nbsp;'+menuL2_title[i]+'</a>\n';
 		else
 			menu2_code += '<a href="'+menuL2_link[i]+'"><i class="icon-minus"></i>&nbsp;&nbsp;'+menuL2_title[i]+'</a>\n';
 	}
@@ -586,15 +621,8 @@ function show_menu(L1, L2, L3){
 }
 
 function show_footer(){
-	footer_code = '<div align="center" class="bottom-image"></div>\n';
-	footer_code +='<div align="center" class="copyright"><#footer_copyright_desc#></div>\n';
-	footer_code +='<div align="center">\n';
-	footer_code +='  <span>Highcharts by Torstein Hønsi & <a href="http://www.highcharts.com">Highsoft</a></span></br>\n';
-	footer_code +='  <span>Big icons designed by <a href="http://www.freepik.com">Freepik</a></br></span>\n';
-	footer_code +='  <span>Non-Commercial Use Only</span></br>\n';
-	footer_code +='</div>\n';
-
-	$("footer").innerHTML = footer_code;
+	var ft = $("footer");
+	if (ft) ft.innerHTML = "";
 
 	flash_button();
 }
